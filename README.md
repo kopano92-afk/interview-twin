@@ -63,6 +63,8 @@ The server reads all of it. The browser only ever receives the `VITE_*` values, 
 | 25 | `BACKUP_AI_MODEL` | server | For Groq: `llama-3.3-70b-versatile`. |
 | 26 | `BACKUP_AI_TRANSCRIBE_MODEL` | server | For Groq: `whisper-large-v3-turbo`. Lets turn-by-turn mode hear spoken answers when Gemini is down. |
 | 27 | `GOOGLE_MAPS_API_KEY` | server | Optional. Finds the job's address more accurately than the free OpenStreetMap search. Steps below. |
+| 28 | `TTS_VOICE_THANDI`, `TTS_VOICE_SIPHO`, `TTS_VOICE_CEO` | server | Optional. Pre-filled with `Kore`, `Puck` and `Charon`: each panelist's voice in turn-by-turn mode. Any Gemini prebuilt voice name works (e.g. `Zephyr`, `Fenrir`, `Leda`, `Orus`, `Aoede`). No extra cost. |
+| 29 | `LIVE_VOICE` | server | Optional. Pre-filled with `Charon`: the one voice used for the whole live interview. |
 
 ### Google Maps key (optional, console clicks)
 
@@ -143,8 +145,9 @@ retake transcript ─────── /api/retake/score ─▶ before/after sc
 ```
 
 - **Live interview**: the browser connects to the Gemini Live API directly with a single-use ephemeral token made by the server, so the real key never reaches the browser. The token locks the model and the full panel configuration. The model calls a `set_speaker` function before each panelist speaks, which drives the highlighted face, and `end_interview` when it's done. Session resumption and context window compression keep the ~10-minute audio + video session going, with automatic reconnects.
+- **A panel that listens**: only one panelist speaks at a time. In live mode a single model voices the whole panel, so two people can't talk over each other; in turn-by-turn mode each line is played to the end before the next. Every second or third question a panelist refers back to a colleague's question or your earlier answer ("Building on what Thandi asked about your last role..."), and a short handover line marks each change of speaker. They may only refer to things actually said in the interview.
 - **Interruptions**: the browser times each answer. At 60 seconds it tells the model to cut in. Every 20 seconds of a long answer, `/api/relevance` checks whether it has drifted off the question and, if so, the panelist steers back.
-- **Fallback**: if the Live API can't connect or drops, the app switches to turn-by-turn mode. It records each answer as a WAV file in the browser, the server transcribes it and picks the next line with the text model, then speaks it with Gemini TTS (each panelist has their own voice in this mode).
+- **Fallback**: if the Live API can't connect or drops, the app switches to turn-by-turn mode. It records each answer as a WAV file in the browser, the server transcribes it and picks the next line with the text model, then speaks it with Gemini TTS (each panelist has their own voice in this mode, set by `TTS_VOICE_*`). If Gemini TTS is unavailable, the browser's own speech gives each panelist a different voice where the device has more than one, plus a different pitch and pace so they still sound different on devices with only one voice).
 - **Report**: strict JSON from the text model, validated with zod. The weakest-answer quote must appear word for word in your transcript, or the model is asked again.
 - **CV fixer**: the model may only use your CV and your interview answers. A server-side check then replaces any employer, institution or year that isn't in your CV or answers with an `[ADD: ...]` note. The PDF is built in the browser with jsPDF and shrinks its type until it fits one A4 page.
 - **Scam check**: each red flag must quote the ad word for word, or it is dropped. It never calls a named real company a scam; at most it says an ad doesn't match the company's official channels, when a search result shows that.
@@ -185,7 +188,7 @@ The server switches to the backup AI by itself when Gemini answers with a quota,
 
 ### Known limits
 
-- In live mode one Gemini Live voice speaks for all three panelists (the Live API uses one voice per session); the faces, names and captions show who is talking. Turn-by-turn mode uses three different voices.
+- In live mode one Gemini Live voice speaks for all three panelists (the Live API uses one voice per session); the faces, names and captions show who is talking. Turn-by-turn mode uses three different voices. Splitting live mode into three Live sessions would let three voices overlap and triple the cost, so it stays one voice on purpose.
 - The live connection config (including an organisation's must-ask questions) is sent to the browser so its connect call matches the locked token. A candidate who opens the browser's developer tools could read those questions.
 - Model names and the Live API are in preview and change often: check the models page before a demo.
 

@@ -3,6 +3,13 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { z } from "zod";
 
+// Prebuilt voice names are single words such as Kore, Puck or Charon. Empty means "use the default".
+const voiceName = (fallback: string) =>
+  z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().trim().regex(/^[A-Za-z]{2,30}$/, "must be a Gemini prebuilt voice name, e.g. Kore").default(fallback),
+  );
+
 // The single .env file lives at the repo root, shared with the client (Vite only exposes VITE_* vars).
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadDotenv({ path: path.resolve(here, "../../.env"), quiet: true });
@@ -37,6 +44,12 @@ const schema = z.object({
     100,
   ),
   GOOGLE_MAPS_API_KEY: z.string().optional(),
+  // Gemini TTS prebuilt voice names for turn-based mode (one per panelist).
+  TTS_VOICE_THANDI: voiceName("Kore"),
+  TTS_VOICE_SIPHO: voiceName("Puck"),
+  TTS_VOICE_CEO: voiceName("Charon"),
+  // The one voice used for the whole Live session (Live sets the voice once per session).
+  LIVE_VOICE: voiceName("Charon"),
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().optional(),
   OPENROUTER_DAILY_LIMIT: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(1).max(10000).default(45)),

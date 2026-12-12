@@ -72,7 +72,7 @@ export class TurnInterview implements InterviewController {
       this.opts.player.enqueue(base64ToBytes(r.audio.pcmBase64), r.audio.sampleRate);
       await this.opts.player.waitIdle();
     } else {
-      await speakWithBrowser(r.text);
+      await speakWithBrowser(r.text, r.speaker);
     }
     this.opts.events.onSpeaker(null);
   }

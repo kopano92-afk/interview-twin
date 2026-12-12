@@ -226,7 +226,7 @@ function liveConfigFor(s: InterviewSession, mode: "interview" | "retake"): LiveC
     tools: [{ functionDeclarations: [setSpeakerFn, endInterviewFn] }],
     inputAudioTranscription: {},
     outputAudioTranscription: {},
-    speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Charon" } } },
+    speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: env.LIVE_VOICE } } },
     // Audio + video sessions are short by default; compression and resumption let the interview run ~10 minutes.
     contextWindowCompression: { slidingWindow: {} },
     sessionResumption: {},
@@ -286,9 +286,14 @@ function turnHistory(s: InterviewSession, mode: "interview" | "retake") {
   return mode === "interview" ? s.transcript : (s.retakeTranscript ??= []);
 }
 
+// Each panelist has their own TTS voice in turn-based mode. Set TTS_VOICE_* in .env to change them.
+function panelVoice(panelist: keyof typeof PANELISTS): string {
+  return { thandi: env.TTS_VOICE_THANDI, sipho: env.TTS_VOICE_SIPHO, ceo: env.TTS_VOICE_CEO }[panelist];
+}
+
 async function speak(panelist: keyof typeof PANELISTS, text: string) {
   try {
-    return await synthesizeSpeech(text, PANELISTS[panelist].voice);
+    return await synthesizeSpeech(text, panelVoice(panelist));
   } catch (err) {
     console.warn("[tts]", (err as Error).message);
     return null; // the client falls back to the browser's own speech voice

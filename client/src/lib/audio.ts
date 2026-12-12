@@ -183,11 +183,65 @@ export class PcmPlayer {
 }
 
 /** Last-resort voice if the Gemini TTS call failed in turn-based mode. */
-export function speakWithBrowser(text: string): Promise<void> {
-  return new Promise((resolve) => {
-    if (!("speechSynthesis" in window)) return resolve();
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 1.02;
+type BrowserSpeaker = "thandi" | "sipho" | "ceo";
+
+// Pitch and pace give each panelist a recognisable sound even on devices with one voice.
+const BROWSER_STYLE: Record<BrowserSpeaker, { pitch: number; rate: number; prefer: RegExp }> = {
+  thandi: { pitch: 1.12, rate: 1.03, prefer: /female|woman|samantha|karen|moira|tessa|zira|susan|serena|victoria|fiona/i },
+  sipho: { pitch: 0.98, rate: 1.06, prefer: /\bmale\b|\bman\b|daniel|alex|fred|david|george|rishi|thomas|aaron/i },
+  ceo: { pitch: 0.82, rate: 0.95, prefer: /\bmale\b|\bman\b|daniel|alex|fred|david|george|rishi|thomas|aaron/i },
+};
+
+let voicesReady: Promise<SpeechSynthesisVoice[]> | null = null;
+
+// Chrome loads voices after the page starts, so wait briefly for the list.
+function loadVoices(): Promise<SpeechSynthesisVoice[]> {
+  voicesReady ??= new Promise((resolve) => {
+    const now = window.speechSynthesis.getVoices();
+    if (now.length) return resolve(now);
+    const done = () => resolve(window.speechSynthesis.getVoices());
+    window.speechSynthesis.addEventListener("voiceschanged", done, { once: true });
+    setTimeout(done, 1200);
+  });
+  return voicesReady;
+}
+
+function englishRank(v: SpeechSynthesisVoice): number {
+  const lang = v.lang.toLowerCase();
+  if (lang === "en-za") return 0;
+  if (lang === "en-gb") return 1;
+  if (lang.startsWith("en")) return 2;
+  return 9;
+}
+
+const chosen = new Map<BrowserSpeaker, SpeechSynthesisVoice | null>();
+
+// Gives each panelist a different English voice where the device has more than one.
+async function voiceFor(speaker: BrowserSpeaker): Promise<SpeechSynthesisVoice | null> {
+  if (chosen.has(speaker)) return chosen.get(speaker) ?? null;
+  const english = (await loadVoices()).filter((v) => englishRank(v) < 9).sort((a, b) => englishRank(a) - englishRank(b));
+  const taken = new Set([...chosen.values()].filter(Boolean).map((v) => v!.voiceURI));
+  const free = english.filter((v) => !taken.has(v.voiceURI));
+  const pick = free.find((v) => BROWSER_STYLE[speaker].prefer.test(v.name)) ?? free[0] ?? english[0] ?? null;
+  chosen.set(speaker, pick);
+  return pick;
+}
+
+export async function speakWithBrowser(text: string, speaker?: BrowserSpeaker): Promise<void> {
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.02;
+  if (speaker) {
+    const style = BROWSER_STYLE[speaker];
+    u.pitch = style.pitch;
+    u.rate = style.rate;
+    const voice = await voiceFor(speaker);
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
+    }
+  }
+  await new Promise<void>((resolve) => {
     u.onend = () => resolve();
     u.onerror = () => resolve();
     window.speechSynthesis.speak(u);
