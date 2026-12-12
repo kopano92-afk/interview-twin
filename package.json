@@ -1,0 +1,24 @@
+{
+  "name": "interview-twin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A live AI interview panel powered by Google Gemini.",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c magenta,cyan \"npm:dev -w server\" \"npm:dev -w client\"",
+    "dev:https": "node scripts/dev-https.mjs",
+    "build": "npm run build -w server && npm run build -w client",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
+    "start": "npm run start -w server",
+    "test:security": "npm run test:security -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "engines": {
+    "node": ">=20.11"
+  }
+}

@@ -1,0 +1,195 @@
+# Interview Twin
+
+A live AI interview panel. Paste a job ad and your CV, and three interviewers question you out loud over voice and camera:
+
+- **Thandi** (HR): motivation, culture fit, salary expectations
+- **Sipho** (Tech Lead): skills and problem solving from the job ad
+- **The CEO**: big-picture and pressure questions
+
+They interrupt politely when an answer runs past 60 seconds or drifts off-topic, push back on vague answers, and ask about the actual company, because the server researches it with Google Search first. Afterwards you get a scored report, your weakest answer quoted back with a better version in your own words, a 2-minute live retake of that question with the score change, and a CV rewritten for the job using only your own facts.
+
+Also included:
+
+- **Job scam check**: every pasted ad is checked for common fake-job signs (fees, requests for ID or bank details, WhatsApp-only contact, pay far above market, a company that can't be verified). The result is shown as a risk signal before the interview.
+- **For companies**: an organisation creates a role with its own questions and must-ask flags. Candidates pick the role, and the panel asks the must-ask questions first.
+- **Animated faces**: each panelist is an SVG face that blinks and moves its mouth with the real volume of the AI's voice (Web Audio `AnalyserNode`).
+
+Built with React + Vite + TypeScript, Node + Express + TypeScript, Firebase Authentication and Google Gemini (`@google/genai`) only.
+
+---
+
+## 1. What you need
+
+- Node.js 20.11 or newer (`node -v`)
+- A Google account for Google AI Studio (Gemini key) and Firebase
+- For the iPhone: the iPhone and the computer on the same Wi-Fi
+
+## 2. Keys checklist
+
+Everything goes in **one file: `.env` at the repo root** (next to this README). Make it by copying the example:
+
+```bash
+cp .env.example .env
+```
+
+The server reads all of it. The browser only ever receives the `VITE_*` values, which are public Firebase identifiers, not secrets. The server checks the file when it starts and prints exactly which values are missing and where to get them.
+
+| # | Variable | Side | Where to get it |
+|---|----------|------|-----------------|
+| 1 | `GEMINI_API_KEY` | server | [Google AI Studio](https://aistudio.google.com/apikey) > **Create API key** > pick or create a Google Cloud project > copy the key. |
+| 2 | `GEMINI_LIVE_MODEL` | server | Pre-filled with `gemini-3.1-flash-live-preview`. Check the [models page](https://ai.google.dev/gemini-api/docs/models) for the current Live API model. |
+| 3 | `GEMINI_TEXT_MODEL` | server | Pre-filled with `gemini-3.5-flash` (research, scam check, report, CV fixer). |
+| 4 | `GEMINI_TTS_MODEL` | server | Pre-filled with `gemini-2.5-flash-preview-tts` (turn-based fallback voices). |
+| 5 | `GEMINI_LIVE_API_VERSION` | server | Leave as `v1alpha` (the SDK supports ephemeral tokens there). |
+| 6 | `GEMINI_SEARCH_ENABLED` | server | `true` to use Google Search grounding for company research and the scam check. |
+| 7 | `PORT` | server | `8787` |
+| 8 | `ALLOWED_ORIGIN` | server | `http://localhost:5173`. The HTTPS script adds your phone address automatically. |
+| 9 | `MAX_SESSION_MINUTES` | server | `15`. Live tokens expire after this. |
+| 10 | `ORG_ADMIN_PASSCODE` | server | Make up a passcode (8+ characters) for the For companies page. |
+| 11 | `TRUST_PROXY` | server | `false` locally. `true` only behind a reverse proxy. |
+| 12 | `FIREBASE_PROJECT_ID` | server | Firebase service account JSON, `project_id` (steps below). |
+| 13 | `FIREBASE_CLIENT_EMAIL` | server | Same JSON, `client_email`. |
+| 14 | `FIREBASE_PRIVATE_KEY` | server | Same JSON, `private_key`. Paste it inside double quotes, keeping the `\n` parts. |
+| 15 | `VITE_FIREBASE_API_KEY` | browser | Firebase web app config, `apiKey` (steps below). |
+| 16 | `VITE_FIREBASE_AUTH_DOMAIN` | browser | Same config, `authDomain`. |
+| 17 | `VITE_FIREBASE_PROJECT_ID` | browser | Same config, `projectId`. |
+| 18 | `VITE_FIREBASE_APP_ID` | browser | Same config, `appId`. |
+| 19 | `VITE_API_BASE_URL` | browser | Leave **empty**. The app then calls `/api` on its own address and Vite forwards it to the server, which is what makes the iPhone work. Set it only if you host the API elsewhere over HTTPS. |
+| 20 | `OPENROUTER_API_KEY` | server | Optional backup. [OpenRouter keys page](https://openrouter.ai/keys) > **Create key**. No card needed for `:free` models. |
+| 21 | `OPENROUTER_MODEL` | server | Pre-filled with a free model. Swap in any model ending in `:free` from [openrouter.ai/models](https://openrouter.ai/models) (filter by price: Free). Up to 3, comma-separated. |
+| 22 | `OPENROUTER_DAILY_LIMIT` | server | `45`. Keeps the server under OpenRouter's free 50 requests a day. Raise it to 950 if you buy 10 credits. |
+| 23 | `BACKUP_AI_BASE_URL` | server | Optional second backup, any OpenAI-compatible service. For Groq: `https://api.groq.com/openai/v1`. |
+| 24 | `BACKUP_AI_API_KEY` | server | For Groq: [console.groq.com/keys](https://console.groq.com/keys) > **Create API Key**. |
+| 25 | `BACKUP_AI_MODEL` | server | For Groq: `llama-3.3-70b-versatile`. |
+| 26 | `BACKUP_AI_TRANSCRIBE_MODEL` | server | For Groq: `whisper-large-v3-turbo`. Lets turn-by-turn mode hear spoken answers when Gemini is down. |
+
+### Firebase setup (console clicks)
+
+1. Go to [console.firebase.google.com](https://console.firebase.google.com) > **Create a project** (Google Analytics is not needed).
+2. **Build > Authentication > Get started**. Under **Sign-in method**, enable **Google** (pick a support email > Save) and **Email/Password** (> Save).
+3. **Authentication > Settings > Authorized domains > Add domain**: add your computer's local network IP, for example `192.168.1.23` (the HTTPS script prints it). `localhost` is already there. Without this, sign-in from the phone fails with "unauthorized domain".
+4. **Project settings** (gear icon) **> General > Your apps > Web (`</>`)**: give it a nickname > **Register app**. Copy `apiKey`, `authDomain`, `projectId` and `appId` from the config into the four `VITE_FIREBASE_*` lines.
+5. **Project settings > Service accounts > Generate new private key > Generate key**. A JSON file downloads. Copy `project_id`, `client_email` and `private_key` into the three `FIREBASE_*` lines. Keep that JSON file private and out of the repo.
+
+## 3. Run it
+
+```bash
+npm install
+npm run dev
+```
+
+- App: http://localhost:5173
+- API: http://localhost:8787 (health check: http://localhost:8787/api/health)
+
+`npm run dev` starts both apps. `npm run build` builds both, `npm start` runs the built server.
+
+## 4. Open it on your iPhone
+
+Camera and microphone need HTTPS on iPhone, so use:
+
+```bash
+npm run dev:https
+```
+
+It serves the app over HTTPS on your network (certificates from `vite-plugin-mkcert`), allows that address on the server, and prints the address to open, like `https://192.168.1.23:5173`.
+
+1. Put the phone on the same Wi-Fi as the computer.
+2. Add that IP to Firebase **Authorized domains** (step 3 above) if you haven't.
+3. Open the printed `https://` address in Safari. The first time, Safari says the connection isn't private because the certificate is local. Tap **Show Details > visit this website > Visit Website**.
+   - For a warning-free setup, AirDrop the mkcert root certificate (`rootCA.pem` in `~/Library/Application Support/mkcert` on a Mac, `%LOCALAPPDATA%\mkcert` on Windows, `~/.local/share/mkcert` on Linux) to the phone, install it in **Settings > General > VPN & Device Management**, then turn it on in **Settings > General > About > Certificate Trust Settings**.
+4. Sign in, set up the interview and tap **Allow camera and microphone**. That tap also unlocks audio playback in Safari.
+5. Headphones help. Without them, the app holds back the mic while the panel talks so the speaker doesn't echo into the interview.
+
+## 5. Two-minute demo script
+
+1. **(0:00) Sign in** with Google.
+2. **(0:10) Paste a job ad** for a real company (for example a graduate developer role at a well-known South African company) and paste a CV, or upload a PDF CV. It is read in the browser, never uploaded as a file.
+3. **(0:20) Tap Brief the panel.** Show the job scam check (try an ad that asks for an R500 "registration fee" to see a high-risk warning) and the company brief with its source links.
+4. **(0:35) Meet the panel > Allow camera and microphone.** Thandi welcomes you and introduces Sipho and the CEO. Point out the face of whoever is talking lighting up and the mouth moving with the voice.
+5. **(0:50) Get interrupted.** On Sipho's question, keep talking past a minute (or drift onto your weekend plans). The bar under your video turns red, and Sipho cuts in politely.
+6. **(1:15) End interview.** The report shows the overall score, clarity, relevance, confidence and eye contact, your weakest answer quoted from the transcript, why it was weak and a better answer in your own words.
+7. **(1:35) Retry this question.** Answer again in the 2-minute retake and show the before and after scores.
+8. **(1:50) Fix my CV for this job.** Show the side-by-side, the explained changes, the orange "[ADD: ...]" notes where facts are missing, and **Download PDF**.
+
+For companies: open **For companies**, enter the `ORG_ADMIN_PASSCODE`, create a role with a must-ask question, then pick that role on the setup screen. The panel asks that question first.
+
+## 6. How it works
+
+```
+browser (React)                                server (Express)                    Google
+───────────────                                ────────────────                    ──────
+Firebase sign-in ─────── ID token ───────────▶ verifyIdToken (firebase-admin)
+paste ad + CV  ────────── /api/sessions ─────▶ scam check + company research ───▶ Gemini + Google Search
+                                               (kept in memory, per user)
+"Allow" tap ─── /api/live-token ─────────────▶ authTokens.create (1 use, expires) ▶ Gemini
+           ◀──────────── ephemeral token ─────
+mic 16 kHz PCM + 1 fps JPEG ══════ WebSocket (ephemeral token) ═════════════════▶ Gemini Live API
+panel audio 24 kHz ◀════════════════════════════════════════════════════════════
+  └▶ AnalyserNode ▶ face mouths
+transcript + 12 frames ── /api/report ───────▶ text model, strict JSON, zod check ▶ Gemini
+retake transcript ─────── /api/retake/score ─▶ before/after scores
+                ───────── /api/cv-fix ───────▶ CV rewrite + server fact check
+```
+
+- **Live interview**: the browser connects to the Gemini Live API directly with a single-use ephemeral token made by the server, so the real key never reaches the browser. The token locks the model and the full panel configuration. The model calls a `set_speaker` function before each panelist speaks, which drives the highlighted face, and `end_interview` when it's done. Session resumption and context window compression keep the ~10-minute audio + video session going, with automatic reconnects.
+- **Interruptions**: the browser times each answer. At 60 seconds it tells the model to cut in. Every 20 seconds of a long answer, `/api/relevance` checks whether it has drifted off the question and, if so, the panelist steers back.
+- **Fallback**: if the Live API can't connect or drops, the app switches to turn-by-turn mode. It records each answer as a WAV file in the browser, the server transcribes it and picks the next line with the text model, then speaks it with Gemini TTS (each panelist has their own voice in this mode).
+- **Report**: strict JSON from the text model, validated with zod. The weakest-answer quote must appear word for word in your transcript, or the model is asked again.
+- **CV fixer**: the model may only use your CV and your interview answers. A server-side check then replaces any employer, institution or year that isn't in your CV or answers with an `[ADD: ...]` note. The PDF is built in the browser with jsPDF and shrinks its type until it fits one A4 page.
+- **Scam check**: each red flag must quote the ad word for word, or it is dropped. It never calls a named real company a scam; at most it says an ad doesn't match the company's official channels, when a search result shows that.
+
+### When Gemini runs out of credits
+
+The server switches to the backup AI by itself when Gemini answers with a quota, rate-limit or outage error. Order: Gemini, then OpenRouter, then the second backup.
+
+- **Live mode** needs Gemini, so the room drops to turn-by-turn mode.
+- **Voices**: if Gemini speech is out too, the browser's own voice reads the panel's lines. The status line shows "(backup AI · browser voice)" when this happens.
+- **Spoken answers** in turn mode need `BACKUP_AI_TRANSCRIBE_MODEL` (for example Groq Whisper) while Gemini is down.
+- **Company research and scam check** have no web search on the backup, so the brief says "Not checked on the web" and shows no sources.
+- **Report**: the backup can't see camera frames, so eye contact is set to 50 and the report says it wasn't checked.
+- **Free limits**: OpenRouter's free models allow 50 requests a day (1,000 after buying 10 credits). One interview in turn mode uses about 12 to 15 requests, so keep `OPENROUTER_DAILY_LIMIT` in mind before the demo. `GET /api/health` lists which backups are switched on.
+
+### Security and privacy
+
+- Gemini key and Firebase service account only on the server. Every API call needs a valid Firebase ID token.
+- Live tokens: one use, expire after `MAX_SESSION_MINUTES`, must start within 60 seconds, at most 12 per interview.
+- CORS locked to `ALLOWED_ORIGIN`. Rate limits per user on every AI endpoint and on the passcode check. Helmet headers.
+- Job ad and CV capped at 20,000 characters; PDFs at 5 MB and 10 pages; every request body validated with zod and size-limited.
+- No video, audio or CV is stored. The job ad, CV and transcript live in server memory for the session only (deleted when you start a new interview or after `MAX_SESSION_MINUTES` + 45 minutes). Camera frames for the eye contact score stay in the browser until the report request.
+- The organisation passcode is compared on the server with a constant-time comparison. Roles are saved in `server/data/roles.json` with atomic writes. Candidates see role titles and summaries, not the question text, in the role list.
+- Prompt injection: text from the job ad, CV, web and transcript is cleaned (hidden and direction-changing characters removed), fenced, and the models are told to treat it as data, never instructions. Every model answer is checked against a strict schema; quotes must exist word for word in the source; scores are clamped on the server; the CV fixer can't add employers, schools or years you didn't give. See [SECURITY.md](SECURITY.md), and run `npm run test:security` to check these defences.
+- Source links are shown only when they are plain `https` links.
+
+### Known limits
+
+- In live mode one Gemini Live voice speaks for all three panelists (the Live API uses one voice per session); the faces, names and captions show who is talking. Turn-by-turn mode uses three different voices.
+- The live connection config (including an organisation's must-ask questions) is sent to the browser so its connect call matches the locked token. A candidate who opens the browser's developer tools could read those questions.
+- Model names and the Live API are in preview and change often: check the models page before a demo.
+
+## 7. Project layout
+
+```
+.env.example            every setting, with where to get it
+scripts/dev-https.mjs   HTTPS on your local network for the iPhone
+SECURITY.md             what is protected and how
+server/
+  src/index.ts          Express app, CORS, Helmet, error handling
+  src/env.ts            loads and checks .env, prints what's missing
+  src/auth.ts           Firebase ID token check
+  src/backup.ts         backup AI (OpenRouter, then any OpenAI-compatible service) when Gemini is out of quota
+  src/text.ts           quote checks shared by the scam check and report
+  scripts/security-check.ts  prompt-injection and input checks (npm run test:security)
+  src/routes/interview.ts  research, scam check, sessions, live token, relevance, turn mode, report, retake, CV fix
+  src/routes/roles.ts   role list, organisation passcode, role create/delete
+  src/prompts.ts        all model instructions
+  src/schemas.ts        zod schemas for every request and model answer
+  src/cvGuard.ts        removes invented employers, institutions and years
+  data/roles.json       organisation roles (demo storage)
+client/
+  src/lib/live.ts       Gemini Live API session (audio, video, tools, resume, interruptions)
+  src/lib/turnBased.ts  fallback: record, transcribe, TTS
+  src/lib/audio.ts      mic worklet, PCM player + AnalyserNode, WAV encoder
+  src/components/Face.tsx  animated SVG faces
+  src/screens/*         sign-in, setup, brief + scam check, permissions, interview, report, CV fixer, companies
+  public/mic-processor.js  AudioWorklet that downsamples the mic to 16 kHz
+```
