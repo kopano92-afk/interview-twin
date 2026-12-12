@@ -35,6 +35,13 @@ Job ads, CVs, web pages and interview answers are untrusted. Someone can write "
 6. **Safe links.** Source links are shown only if they are plain `https` links, opened with `rel="noopener noreferrer"`.
 7. **Tool limits.** The live panel can call only two functions (`set_speaker`, `end_interview`), and neither can reach data or the server.
 
+## Location safety
+
+- The ad's location text is untrusted: it is fenced like other data, and the map service gets only the place name, never the CV or user details.
+- Crime reports are kept only when their source is a page the search actually returned; nothing is pinned without a sourced, precise place.
+- Map popups are built from text nodes, not HTML, so web text can't inject markup. Only `https` source links are shown.
+- The Google Maps key, if set, is used only by the server. OpenStreetMap search is limited to 1 request a second and cached, as its usage policy requires.
+
 ## Privacy
 
 - No video, audio or CV is stored. Job ad, CV and transcript live in server memory for one session (deleted on a new interview or after `MAX_SESSION_MINUTES` + 45 minutes).

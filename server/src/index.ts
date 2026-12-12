@@ -6,6 +6,7 @@ import { ApiError } from "@google/genai";
 import { env } from "./env.js";
 import { interviewRouter } from "./routes/interview.js";
 import { rolesRouter } from "./routes/roles.js";
+import { locationRouter } from "./routes/location.js";
 import { SessionError } from "./sessions.js";
 import { ModelOutputError } from "./gemini.js";
 import { BackupError, backupProviders } from "./backup.js";
@@ -34,6 +35,7 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api", rolesRouter);
+app.use("/api", locationRouter);
 app.use("/api", interviewRouter);
 
 app.use("/api", (_req, res) => {

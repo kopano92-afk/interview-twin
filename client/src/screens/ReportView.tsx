@@ -28,6 +28,19 @@ function Ring({ value, label, big }: { value: number; label: string; big?: boole
   );
 }
 
+function Bar({ value, label }: { value: number; label: string }) {
+  const color = value >= 75 ? "var(--good)" : value >= 55 ? "var(--accent)" : "var(--bad)";
+  return (
+    <div className="bar-row">
+      <span>{label}</span>
+      <div className="track" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label={label}>
+        <div className="fill" style={{ width: `${value}%`, background: color }} />
+      </div>
+      <span className="val">{value}</span>
+    </div>
+  );
+}
+
 interface Props {
   report: Report;
   retake: RetakeScore | null;
@@ -41,17 +54,19 @@ export function ReportView({ report, retake, onRetake, onCv, onNew }: Props) {
   return (
     <main className="screen">
       <p className="eyebrow">Your report</p>
-      <div className="report-head">
+      <section className="card report-hero">
         <Ring value={report.overall} label="Overall" big />
-        <p className="lead">{report.summary}</p>
-      </div>
-      <section className="rings">
-        <Ring value={report.scores.clarity} label="Clarity" />
-        <Ring value={report.scores.relevance} label="Relevance" />
-        <Ring value={report.scores.confidence} label="Confidence" />
-        <Ring value={report.scores.eyeContact} label="Eye contact" />
+        <div className="stack">
+          <p className="lead">{report.summary}</p>
+          <div className="bars">
+            <Bar value={report.scores.clarity} label="Clarity" />
+            <Bar value={report.scores.relevance} label="Relevance" />
+            <Bar value={report.scores.confidence} label="Confidence" />
+            <Bar value={report.scores.eyeContact} label="Eye contact" />
+          </div>
+          <p className="hint">{report.eyeContactNote}</p>
+        </div>
       </section>
-      <p className="hint center">{report.eyeContactNote}</p>
 
       <section className="grid2">
         <div className="card">

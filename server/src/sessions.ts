@@ -24,6 +24,8 @@ export interface InterviewSession {
   /** Retake transcript for turn-based mode. */
   retakeTranscript?: TranscriptTurn[];
   retakesUsed: number;
+  /** Location safety result, kept so the page can be reopened without new searches. */
+  locationSafety?: unknown;
 }
 
 const sessions = new Map<string, InterviewSession>();

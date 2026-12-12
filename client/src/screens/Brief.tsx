@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { safeLinks, type ScamCheck, type SessionInfo } from "../types";
+import { LocationSafety } from "../components/LocationSafety";
 
 function ScamBanner({ check }: { check: ScamCheck }) {
   const label = { low: "Low scam risk", medium: "Some scam warning signs", high: "High scam risk" }[check.risk];
@@ -56,7 +58,17 @@ function ScamBanner({ check }: { check: ScamCheck }) {
 }
 
 export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onContinue: () => void; onBack: () => void }) {
-  const risky = info.scamCheck && info.scamCheck.risk !== "low";
+  const [locationTrap, setLocationTrap] = useState(false);
+  const scam: ScamCheck | null = info.scamCheck
+    ? locationTrap
+      ? {
+          ...info.scamCheck,
+          risk: "high",
+          summary: `${info.scamCheck.summary} News reports also link the job's address or street to kidnappings, trafficking or fake job interviews (see Location safety below).`,
+        }
+      : info.scamCheck
+    : null;
+  const risky = (scam && scam.risk !== "low") || locationTrap;
   const b = info.companyBrief;
   const list = (title: string, xs: string[]) =>
     xs.length > 0 && (
@@ -79,7 +91,7 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
           {info.role.mustAskCount > 0 && ` · the organisation set ${info.role.mustAskCount} must-ask question${info.role.mustAskCount === 1 ? "" : "s"}`}
         </p>
       )}
-      {info.scamCheck && <ScamBanner check={info.scamCheck} />}
+      {scam && <ScamBanner check={scam} />}
       {info.scamCheckFailed && <p className="warn">The job scam check couldn't run this time.</p>}
       {info.researchError && <p className="warn">{info.researchError}</p>}
       {b ? (
@@ -127,6 +139,7 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
       ) : (
         !info.researchError && <p className="lead">The panel will work from the job ad and your CV.</p>
       )}
+      <LocationSafety sessionId={info.sessionId} onTrap={() => setLocationTrap(true)} />
       <button className={`btn big ${risky ? "" : "primary"}`} onClick={onContinue}>
         {risky ? "Continue anyway" : "Meet the panel"}
       </button>

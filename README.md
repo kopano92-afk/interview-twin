@@ -62,6 +62,17 @@ The server reads all of it. The browser only ever receives the `VITE_*` values, 
 | 24 | `BACKUP_AI_API_KEY` | server | For Groq: [console.groq.com/keys](https://console.groq.com/keys) > **Create API Key**. |
 | 25 | `BACKUP_AI_MODEL` | server | For Groq: `llama-3.3-70b-versatile`. |
 | 26 | `BACKUP_AI_TRANSCRIBE_MODEL` | server | For Groq: `whisper-large-v3-turbo`. Lets turn-by-turn mode hear spoken answers when Gemini is down. |
+| 27 | `GOOGLE_MAPS_API_KEY` | server | Optional. Finds the job's address more accurately than the free OpenStreetMap search. Steps below. |
+
+### Google Maps key (optional, console clicks)
+
+Without this key the app uses OpenStreetMap's free search (Nominatim, 1 request a second, cached for a day). With it, addresses in South Africa are found more reliably.
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and pick the same project as your Gemini key.
+2. **APIs & Services** > **Library** > search **Geocoding API** > **Enable**.
+3. **APIs & Services** > **Credentials** > **Create credentials** > **API key**. Copy it into `GOOGLE_MAPS_API_KEY`.
+4. Click the new key > **API restrictions** > **Restrict key** > tick **Geocoding API** > **Save**. Leave **Application restrictions** as None, because the server calls it, never the browser.
+5. Google Maps Platform needs a billing account, but Geocoding is an "Essentials" API with 10,000 free requests a month ([pricing](https://developers.google.com/maps/billing-and-pricing/pricing-categories)). Each interview uses 1 to 9.
 
 ### Firebase setup (console clicks)
 
@@ -138,6 +149,18 @@ retake transcript ─────── /api/retake/score ─▶ before/after sc
 - **CV fixer**: the model may only use your CV and your interview answers. A server-side check then replaces any employer, institution or year that isn't in your CV or answers with an `[ADD: ...]` note. The PDF is built in the browser with jsPDF and shrinks its type until it fits one A4 page.
 - **Scam check**: each red flag must quote the ad word for word, or it is dropped. It never calls a named real company a scam; at most it says an ad doesn't match the company's official channels, when a search result shows that.
 
+### Location safety map
+
+After the brief, the app finds where the job or interview is from the ad and shows:
+
+- **Satellite map** (Esri World Imagery tiles, no key needed) with the job pinned and two geofences: 500 m and 2 km. A fence turns red (500 m) or amber (2 km) when sourced reports fall inside it.
+- **Heat map** of incidents (kidnappings, trafficking, fake job traps, hijackings, robberies) that Gemini found in news reports with Google Search. Heat is weighted by how serious and how recent each report is. Tap a pin for the report and its source.
+- **Only sourced reports.** A report is kept only if its source is one of the pages the search actually returned. It is pinned only when the source names a street, address or building within 25 km; otherwise it is listed without a pin, with the reason. The page says "Based on N reports found online", not official crime statistics.
+- **Scam link.** If reports tie the same building or street to kidnappings, trafficking or fake job interviews, the scam banner turns to high risk.
+- **Tips and emergency numbers**: 10111 (police) and 112 (from any mobile).
+
+The Esri tiles are a public basemap service that Esri may change. For a production app, move to an ArcGIS or Google Maps Tiles key.
+
 ### When Gemini runs out of credits
 
 The server switches to the backup AI by itself when Gemini answers with a quota, rate-limit or outage error. Order: Gemini, then OpenRouter, then the second backup.
@@ -177,6 +200,8 @@ server/
   src/env.ts            loads and checks .env, prints what's missing
   src/auth.ts           Firebase ID token check
   src/backup.ts         backup AI (OpenRouter, then any OpenAI-compatible service) when Gemini is out of quota
+  src/routes/location.ts  location from the ad, geocoding, sourced crime reports near it
+  src/geo.ts            geocoding (Google or OpenStreetMap) and distances
   src/text.ts           quote checks shared by the scam check and report
   scripts/security-check.ts  prompt-injection and input checks (npm run test:security)
   src/routes/interview.ts  research, scam check, sessions, live token, relevance, turn mode, report, retake, CV fix

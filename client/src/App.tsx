@@ -10,6 +10,7 @@ import { InterviewRoom } from "./screens/InterviewRoom";
 import { ReportView } from "./screens/ReportView";
 import { CvFixer } from "./screens/CvFixer";
 import { Companies } from "./screens/Companies";
+import { Steps } from "./components/Steps";
 import type { Report, RetakeScore, SessionInfo, TranscriptTurn } from "./types";
 
 type Stage =
@@ -57,7 +58,9 @@ export function App() {
         Interview<span>Twin</span>
       </a>
       <nav>
-        <a href="#/companies">For companies</a>
+        <a href="#/companies" className={hash === "#/companies" ? "on" : ""}>
+          For companies
+        </a>
         <button className="link" onClick={() => void logOut()}>
           Sign out
         </button>
@@ -164,7 +167,12 @@ export function App() {
 
   return (
     <>
-      {stage.name !== "interview" && stage.name !== "retake" && header}
+      {stage.name !== "interview" && stage.name !== "retake" && (
+        <>
+          {header}
+          <Steps stage={stage.name} />
+        </>
+      )}
       {error && (
         <div className="banner" role="alert">
           {error}

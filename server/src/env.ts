@@ -36,6 +36,7 @@ const schema = z.object({
     "Copy private_key from the same service account JSON, in double quotes, keeping the \\n parts.",
     100,
   ),
+  GOOGLE_MAPS_API_KEY: z.string().optional(),
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().optional(),
   OPENROUTER_DAILY_LIMIT: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(1).max(10000).default(45)),

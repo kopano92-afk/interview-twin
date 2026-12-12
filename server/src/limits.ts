@@ -22,6 +22,7 @@ export const limits = {
   turn: limiter(1, 20, "answer"),
   report: limiter(10, 6, "report"),
   cv: limiter(10, 5, "CV"),
+  location: limiter(10, 4, "location safety"),
   adminLogin: limiter(15, 6, "sign-in"),
   admin: limiter(1, 30, "admin"),
 };

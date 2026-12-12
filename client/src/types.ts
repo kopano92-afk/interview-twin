@@ -110,3 +110,36 @@ export function safeLinks(sources: { title: string; uri: string }[]) {
     }
   });
 }
+
+export interface SafetyReport {
+  date: string;
+  what: string;
+  category: "kidnapping" | "human_trafficking" | "fake_job_trap" | "hijacking" | "robbery" | "assault" | "murder" | "other";
+  proximity: "same_building" | "same_street" | "same_area";
+  place: string;
+  source: { title: string; uri: string };
+  severity: number;
+  weight: number;
+}
+
+export interface PinnedReport extends SafetyReport {
+  lat: number;
+  lng: number;
+  metres: number;
+}
+
+export type LocationSafety =
+  | { found: false }
+  | {
+      found: true;
+      query: string;
+      point: { lat: number; lng: number; label: string; precise: boolean } | null;
+      geocoder?: "google" | "osm";
+      webChecked: boolean;
+      areaSummary?: string;
+      crimeLevel?: "low" | "moderate" | "high" | "unknown";
+      reports: PinnedReport[];
+      unpinned: (SafetyReport & { why: string })[];
+      trapAtAddress?: boolean;
+      checkedAt?: string;
+    };
