@@ -42,10 +42,30 @@ Job ads, CVs, web pages and interview answers are untrusted. Someone can write "
 - Map popups are built from text nodes, not HTML, so web text can't inject markup. Only `https` source links are shown.
 - The Google Maps key, if set, is used only by the server. OpenStreetMap search is limited to 1 request a second and cached, as its usage policy requires.
 
+## Plans and payments
+
+- **The server decides what a user may do.** The plan comes from `users/{uid}` in Firestore, which only the server writes (after a verified PayFast notification or an admin's change). Requests can't name a plan, minutes, a question count or a limit: those come from the plan on the server.
+- **Counts are atomic.** Each metered action takes one unit in a Firestore transaction before any AI call, so two tabs can't both use the last interview. If the AI call fails, the unit is given back.
+- **Time limits are enforced twice.** The panel is told the limit, and the server stops answering turns 90 seconds after it; Live tokens expire at the plan's minutes + 1.
+- **PayFast notifications** are trusted only when all of these pass: the MD5 signature with the passphrase (compared in constant time), the merchant ID, the amount against the checkout the server created, the sender's address (PayFast's published hosts, looked up by DNS; needs `TRUST_PROXY=true` behind a proxy) and PayFast's own validate call. Each payment ID is applied once. A cancel for a subscription that isn't the user's current one is ignored. Notifications that fail get a `200` so PayFast stops retrying, and are logged.
+- **No card data** reaches Interview Twin: the browser posts a signed form to PayFast's own page. The passphrase never leaves the server.
+- **Admin plan changes** need the organisation passcode login and are logged with the admin's user id.
+- **Firestore rules** (`firestore.rules`) refuse all browser access; only firebase-admin on the server reads and writes.
+
 ## Privacy
 
-- No video, audio or CV is stored. Job ad, CV and transcript live in server memory for one session (deleted on a new interview or after `MAX_SESSION_MINUTES` + 45 minutes).
-- Camera frames for the eye contact score stay in the browser until the report request, and are not kept after it.
+- No video, audio or CV is stored. Job ad, CV and transcript live in server memory for one session (deleted on a new interview or after `MAX_SESSION_MINUTES` + 105 minutes).
+- Camera frames for the eye contact score stay in the browser until the report request, and are not kept after it. By default (`LIVE_VIDEO_FPS=0`) no video goes to the Live panel at all.
+- **What paid plans store in Firestore**, and nothing more:
+  - plan, renewal date, PayFast subscription token and this month's counts;
+  - pending checkouts (product, amount, status) and PayFast payment IDs, to stop double counting;
+  - per interview (Starter and up): date, a short job label, scores, filler words a minute and pace. Not the transcript or answers;
+  - STAR stories the user chose to save (Pro), up to 50 (Max 200);
+  - active safety check-ins: the user's first name, the trusted contact's name and email, the place and times. Deleted 24 hours after the alert time or as soon as the user taps I'm safe.
+- **Delete my data** (My plan page) removes scores, stories and check-ins at once. Plan and counts stay so billing keeps working.
+- Saved stories and generated cover letters use only facts from the CV and answers; years that aren't in them are replaced with a fill-in note.
+- The salary coach shows figures only when the search returned sources; otherwise it says it couldn't find them.
+- Check-in emails go only to an address the user typed, say who set the check-in, and include SAPS 10111 / 112. Without an email service the app offers a WhatsApp message the user sends themselves.
 - Roles in `server/data/roles.json` are the only thing written to disk.
 
 ## Backup AI
@@ -57,5 +77,6 @@ Job ads, CVs, web pages and interview answers are untrusted. Someone can write "
 ## Known gaps
 
 - The live connection config, including an organisation's must-ask questions, reaches the candidate's browser.
-- Rate limits and sessions are in memory, so they reset when the server restarts and don't work across several servers.
+- Rate limits and sessions are in memory, so they reset when the server restarts and don't work across several servers. Plans and counts are in Firestore and survive restarts.
+- The check-in sweeper runs inside the API server every minute. If the server is down at the alert time, the email goes when it comes back.
 - No model is fully immune to prompt injection. The checks above limit what a successful injection can change.

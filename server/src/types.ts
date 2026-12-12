@@ -38,6 +38,9 @@ export interface CompanyBrief {
   culture: string;
   challenges: string[];
   homeworkQuestions: string[];
+  /** Deep dive only. */
+  questionsToAsk?: string[];
+  whatTheyLookFor?: string[];
   sources: { title: string; uri: string }[];
   searchedAt: string;
   /** False when a backup model wrote this without web search. */

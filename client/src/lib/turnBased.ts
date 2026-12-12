@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { ApiError, api } from "./api";
 import { MicCapture, PcmPlayer, base64ToBytes, bytesToBase64, pcmToWav, speakWithBrowser } from "./audio";
 import { ANSWER_LIMIT_S, type InterviewController, type InterviewEvents, type InterviewMode } from "./controller";
 import type { PanelistId, TranscriptTurn } from "../types";
@@ -42,6 +42,7 @@ export class TurnInterview implements InterviewController {
     private opts: {
       sessionId: string;
       mode: InterviewMode;
+      answerIndex?: number;
       stream: MediaStream;
       player: PcmPlayer;
       maxMinutes: number;
@@ -55,7 +56,9 @@ export class TurnInterview implements InterviewController {
     this.startedAt = Date.now();
     this.clock = window.setInterval(() => this.tick(), 250);
     this.opts.events.onStatus("Panel is getting ready…");
-    const first = await api<TurnResponse>("/turn/start", { body: { sessionId: this.opts.sessionId, mode: this.opts.mode } });
+    const first = await api<TurnResponse>("/turn/start", {
+      body: { sessionId: this.opts.sessionId, mode: this.opts.mode, ...(this.opts.answerIndex !== undefined ? { answerIndex: this.opts.answerIndex } : {}) },
+    });
     this.turns = [{ speaker: first.speaker, text: first.text, t: 0 }];
     this.opts.events.onTranscript(this.turns);
     await this.speak(first);
@@ -145,6 +148,11 @@ export class TurnInterview implements InterviewController {
       if (r.interviewComplete) this.finish();
       else this.listen();
     } catch (err) {
+      // The server ends the round when its time limit has passed: that's a normal finish, not an error.
+      if (err instanceof ApiError && err.status === 409) {
+        this.finish();
+        return;
+      }
       this.cleanup();
       this.opts.events.onFatal(err instanceof Error ? err : new Error("The interview stopped."));
     } finally {

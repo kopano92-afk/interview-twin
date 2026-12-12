@@ -21,10 +21,15 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** True when the plan doesn't allow this: the app offers the pricing page. */
+    public upgrade = false,
   ) {
     super(message);
   }
 }
+
+/** Fired on every "plan limit" answer so the app can show one upgrade banner. */
+export const UPGRADE_EVENT = "interview-twin:upgrade";
 
 export async function api<T>(path: string, opts: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const token = await idToken();
@@ -44,7 +49,12 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
     throw new ApiError("Can't reach the Interview Twin server. Is it running?", 0);
   }
   if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(data.error ?? `Request failed (${res.status}).`, res.status);
+  const data = (await res.json().catch(() => ({}))) as { error?: string; upgrade?: boolean };
+  if (!res.ok) {
+    const upgrade = res.status === 402 && data.upgrade === true;
+    const message = data.error ?? `Request failed (${res.status}).`;
+    if (upgrade) window.dispatchEvent(new CustomEvent(UPGRADE_EVENT, { detail: message }));
+    throw new ApiError(message, res.status, upgrade);
+  }
   return data as T;
 }

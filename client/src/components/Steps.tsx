@@ -8,7 +8,9 @@ const STAGE_STEP: Record<string, number> = {
   scoring: 4,
   report: 4,
   retake: 5,
+  negotiation: 5,
   cv: 5,
+  tool: 5,
 };
 
 /** Shows where the candidate is in the flow. */

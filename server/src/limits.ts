@@ -25,4 +25,9 @@ export const limits = {
   location: limiter(10, 4, "location safety"),
   adminLogin: limiter(15, 6, "sign-in"),
   admin: limiter(1, 30, "admin"),
+  account: limiter(1, 30, "account"),
+  billing: limiter(10, 10, "billing"),
+  pro: limiter(10, 20, "coaching"),
+  stories: limiter(1, 30, "answer bank"),
+  checkin: limiter(10, 10, "check-in"),
 };

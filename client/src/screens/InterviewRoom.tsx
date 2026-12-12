@@ -2,23 +2,28 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Face } from "../components/Face";
 import { PcmPlayer } from "../lib/audio";
 import { FrameReservoir, captureFrame } from "../lib/camera";
+import { ApiError } from "../lib/api";
 import { LiveInterview } from "../lib/live";
 import { TurnInterview } from "../lib/turnBased";
 import { ANSWER_LIMIT_S, type InterviewController, type InterviewEvents, type InterviewMode } from "../lib/controller";
-import { PANEL, type PanelistId, type TranscriptTurn } from "../types";
+import { PANEL, mmss, type PanelistId, type TranscriptTurn } from "../types";
 
 interface Props {
   sessionId: string;
   mode: InterviewMode;
   stream: MediaStream;
   maxMinutes: number;
+  /** "standard" sessions never open a Live connection (cheaper plans and the user's choice). */
+  transport?: "live" | "standard";
   /** For a retake: which panelist asks. */
   focus?: PanelistId;
-  onFinished: (result: { transcript: TranscriptTurn[]; frames: string[]; transport: "live" | "turn" }) => void;
+  /** For a retake of a specific answer (Pro): its index in the report. */
+  answerIndex?: number;
+  onFinished: (result: { transcript: TranscriptTurn[]; frames: string[]; frameTimes: number[]; transport: "live" | "turn" }) => void;
   onCancel: () => void;
 }
 
-export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFinished, onCancel }: Props) {
+export function InterviewRoom({ sessionId, mode, stream, maxMinutes, transport: wanted = "live", focus, answerIndex, onFinished, onCancel }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const player = useMemo(() => new PcmPlayer(), []);
   const controller = useRef<InterviewController | null>(null);
@@ -26,7 +31,7 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFi
   const [speaker, setSpeaker] = useState<PanelistId | null>(null);
   const [turns, setTurns] = useState<TranscriptTurn[]>([]);
   const [status, setStatus] = useState("Connecting to the panel…");
-  const [transport, setTransport] = useState<"live" | "turn">("live");
+  const [transport, setTransport] = useState<"live" | "turn">(wanted === "live" ? "live" : "turn");
   const [notice, setNotice] = useState<string | null>(null);
   const [answerSecs, setAnswerSecs] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +55,7 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFi
     const sampler = window.setInterval(() => {
       if (!video.current) return;
       const f = captureFrame(video.current, 512, 0.6);
-      if (f) frames.current.offer(f);
+      if (f) frames.current.offer(f, (Date.now() - started) / 1000);
     }, 4000);
 
     const events = (kind: "live" | "turn"): InterviewEvents => ({
@@ -66,11 +71,11 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFi
       onEnd: (t) => {
         if (cancelled) return;
         cancelled = true;
-        onFinished({ transcript: t, frames: frames.current.all, transport: kind });
+        onFinished({ transcript: t, frames: frames.current.all, frameTimes: frames.current.times, transport: kind });
       },
       onFatal: (err) => {
         if (cancelled) return;
-        if (kind === "live") {
+        if (kind === "live" && !(err instanceof ApiError && err.upgrade)) {
           console.warn("[interview] live failed, switching to turn-based", err);
           void startTurn("The live connection dropped, so the panel switched to turn-by-turn mode.");
         } else {
@@ -79,12 +84,14 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFi
       },
     });
 
-    const startTurn = async (why: string) => {
+    const startTurn = async (why: string | null) => {
       controller.current?.stop();
       setTransport("turn");
-      setNotice(why);
-      window.setTimeout(() => setNotice(null), 6000);
-      const turn = new TurnInterview({ sessionId, mode, stream, player, maxMinutes, events: events("turn") });
+      if (why) {
+        setNotice(why);
+        window.setTimeout(() => setNotice(null), 6000);
+      }
+      const turn = new TurnInterview({ sessionId, mode, stream, player, maxMinutes, answerIndex, events: events("turn") });
       controller.current = turn;
       try {
         await turn.start();
@@ -93,9 +100,20 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFi
       }
     };
 
+    if (wanted === "standard") {
+      void startTurn(null);
+      return () => {
+        cancelled = true;
+        window.clearInterval(clock);
+        window.clearInterval(sampler);
+        controller.current?.stop();
+      };
+    }
+
     const live = new LiveInterview({
       sessionId,
       mode,
+      answerIndex,
       stream,
       player,
       getFrame: () => (video.current ? captureFrame(video.current, 384, 0.5) : null),
@@ -106,6 +124,11 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFi
       if (cancelled) return;
       console.warn("[interview] live unavailable", err);
       live.stop();
+      // A plan limit (no retakes left, for example) would stop turn-by-turn mode too.
+      if (err instanceof ApiError && (err.upgrade || err.status === 409)) {
+        setError(err.message);
+        return;
+      }
       void startTurn("Live mode isn't available right now, so the panel will go turn by turn.");
     });
 
@@ -119,14 +142,13 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const order: PanelistId[] = mode === "retake" && focus ? [focus] : ["thandi", "sipho", "ceo"];
+  const order: PanelistId[] = mode === "retake" && focus ? [focus] : mode === "negotiation" ? ["ceo"] : ["thandi", "sipho", "ceo"];
   const limit = maxMinutes * 60;
-  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
   return (
     <main className="room">
       <header className="room-top">
-        <span className={`badge ${transport}`}>{transport === "live" ? "● LIVE" : "TURN BY TURN"}</span>
+        <span className={`badge ${transport}`}>{transport === "live" ? "● LIVE" : "STANDARD"}</span>
         <span className="muted">{status}</span>
         <span className="timer">
           {mmss(elapsed)} / {mmss(limit)}
@@ -178,7 +200,7 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, focus, onFi
             }
           }}
         >
-          {mode === "retake" ? "Finish retake" : "End interview"}
+          {mode === "retake" ? "Finish retake" : mode === "negotiation" ? "End negotiation" : "End interview"}
         </button>
       </footer>
     </main>

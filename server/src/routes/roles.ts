@@ -33,7 +33,7 @@ const adminGrants = new Map<string, number>(); // Firebase uid -> expiry
 const hash = (s: string) => createHash("sha256").update(s, "utf8").digest();
 const passcodeHash = hash(env.ORG_ADMIN_PASSCODE);
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const until = adminGrants.get(userOf(req).uid);
   if (!until || until < Date.now()) {
     adminGrants.delete(userOf(req).uid);

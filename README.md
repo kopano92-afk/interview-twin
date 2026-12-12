@@ -14,6 +14,9 @@ Also included:
 - **For companies**: an organisation creates a role with its own questions and must-ask flags. Candidates pick the role, and the panel asks the must-ask questions first.
 - **Animated faces**: each panelist is an SVG face that blinks and moves its mouth with the real volume of the AI's voice (Web Audio `AnalyserNode`).
 
+- **Plans and payments**: Free (3-minute taster), Starter R29, Pro R59 and Max R149 a month, plus a once-off R25 Interview Day Pack. Limits are counted per user per month in Firestore on the server, and PayFast takes payments in rand. See [Plans, payments and Pro features](#plans-payments-and-pro-features).
+- **Pro features**: every answer scored, a stronger version of each answer, retake any question, progress chart, likely-question predictor, thank-you email, filler words and pace with timestamps, body language coaching, friendly / tough / stress and industry panels, answer bank of STAR stories, cover letters, salary coach with a negotiation round against the CEO, and an interview-day pack with a safety check-in.
+
 Built with React + Vite + TypeScript, Node + Express + TypeScript, Firebase Authentication and Google Gemini (`@google/genai`) only.
 
 ---
@@ -65,6 +68,30 @@ The server reads all of it. The browser only ever receives the `VITE_*` values, 
 | 27 | `GOOGLE_MAPS_API_KEY` | server | Optional. Finds the job's address more accurately than the free OpenStreetMap search. Steps below. |
 | 28 | `TTS_VOICE_THANDI`, `TTS_VOICE_SIPHO`, `TTS_VOICE_CEO` | server | Optional. Pre-filled with `Kore`, `Puck` and `Charon`: each panelist's voice in turn-by-turn mode. Any Gemini prebuilt voice name works (e.g. `Zephyr`, `Fenrir`, `Leda`, `Orus`, `Aoede`). No extra cost. |
 | 29 | `LIVE_VOICE` | server | Optional. Pre-filled with `Charon`: the one voice used for the whole live interview. |
+| 30 | `DATA_STORE` | server | `firestore` (plans, counts, scores, stories, check-ins in Cloud Firestore). `memory` only for a quick test: it resets on restart. Steps below. |
+| 31 | `LIVE_VIDEO_FPS` | server | `0` (audio only to the Live panel, which keeps Live costs down). Up to `1`. The report still uses 12 still frames for eye contact. |
+| 32 | `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`, `PAYFAST_PASSPHRASE` | server | PayFast > **Settings** > **Developer settings**. Use the [sandbox](https://sandbox.payfast.co.za) first. Empty = the pricing page shows plans but can't take payments. Steps below. |
+| 33 | `PAYFAST_SANDBOX` | server | `true` for the sandbox, `false` for real payments. |
+| 34 | `PAYFAST_VERIFY_SOURCE_IP` | server | `true`. Checks notifications come from PayFast's servers. Behind a proxy also set `TRUST_PROXY=true`. |
+| 35 | `PUBLIC_APP_URL`, `PUBLIC_API_URL` | server | The public `https` addresses of the app and the API. PayFast sends people back to the app and posts payment notifications to the API. |
+| 36 | `RESEND_API_KEY`, `ALERT_FROM_EMAIL` | server | Optional. Emails a trusted contact when a safety check-in is missed. Without them the app offers a WhatsApp message instead. [resend.com](https://resend.com) > **API Keys**, and verify your sending domain. |
+
+### Firestore (console clicks)
+
+1. Firebase console > your project > **Build > Firestore Database > Create database**. Pick **production mode** and a location (choose `africa-south1` (Johannesburg) if it's listed).
+2. **Firestore > Rules**: replace the rules with the contents of [`firestore.rules`](firestore.rules) > **Publish**. They block every browser read and write; only the server (firebase-admin) uses Firestore.
+3. Nothing else: the service account from the Firebase steps below already has access.
+
+### PayFast (console clicks, sandbox first)
+
+1. Make a sandbox account at [sandbox.payfast.co.za](https://sandbox.payfast.co.za). Open **Settings > Developer settings**, copy the **Merchant ID** and **Merchant Key**, and set a **Salt Passphrase** (subscriptions need one). Put the three into `PAYFAST_*` and keep `PAYFAST_SANDBOX=true`.
+2. PayFast must reach your API over the internet for payment notifications. Locally, run a tunnel to port 8787 (for example `cloudflared tunnel --url http://localhost:8787`) and put its `https` address in `PUBLIC_API_URL`. Set `PUBLIC_APP_URL` to the address you open the app on.
+3. Restart the server, open **Plans**, pick a plan and pay with the sandbox's test wallet. The plan switches on when PayFast's notification arrives (the return page waits for it).
+4. For real payments: open a PayFast merchant account (that's yours to do: it needs your ID and bank details), enable **Subscriptions** under **Settings > Integration** if PayFast asks, copy the live ID, key and passphrase, and set `PAYFAST_SANDBOX=false`.
+
+### Setting a plan by hand (testing)
+
+Open **For companies**, enter the `ORG_ADMIN_PASSCODE`, and use **Set a user's plan (testing)** at the bottom: type the person's email (they must have signed in once), pick a plan and the number of days. The plan lasts the number of days given and doesn't renew. Pick **Free** to take it away.
 
 ### Google Maps key (optional, console clicks)
 
@@ -136,7 +163,7 @@ paste ad + CV  ────────── /api/sessions ─────▶ s
                                                (kept in memory, per user)
 "Allow" tap ─── /api/live-token ─────────────▶ authTokens.create (1 use, expires) ▶ Gemini
            ◀──────────── ephemeral token ─────
-mic 16 kHz PCM + 1 fps JPEG ══════ WebSocket (ephemeral token) ═════════════════▶ Gemini Live API
+mic 16 kHz PCM (+ JPEG if LIVE_VIDEO_FPS>0) ═ WebSocket (ephemeral token) ═════════════════▶ Gemini Live API
 panel audio 24 kHz ◀════════════════════════════════════════════════════════════
   └▶ AnalyserNode ▶ face mouths
 transcript + 12 frames ── /api/report ───────▶ text model, strict JSON, zod check ▶ Gemini
@@ -151,6 +178,26 @@ retake transcript ─────── /api/retake/score ─▶ before/after sc
 - **Report**: strict JSON from the text model, validated with zod. The weakest-answer quote must appear word for word in your transcript, or the model is asked again.
 - **CV fixer**: the model may only use your CV and your interview answers. A server-side check then replaces any employer, institution or year that isn't in your CV or answers with an `[ADD: ...]` note. The PDF is built in the browser with jsPDF and shrinks its type until it fits one A4 page.
 - **Scam check**: each red flag must quote the ad word for word, or it is dropped. It never calls a named real company a scam; at most it says an ad doesn't match the company's official channels, when a search result shows that.
+
+### Plans, payments and Pro features
+
+| | Free | Starter | Pro | Max | Interview Day Pack |
+|---|---|---|---|---|---|
+| Price | R0 | R29/month | R59/month | R149/month | R25 once, 30 days |
+| Interviews | 1 Live taster, 3 min | 3 × 10 min, standard voice | 6 × 8 min, 1 Live | 12 × 10 min, 3 Live | 1 Live, 10 min |
+| Retakes | none | 2, weakest answer | 4, any answer | 10, any answer | 1 |
+| Report | score and one tip | every answer scored, delivery stats | + stronger version of every answer, body language | same as Pro | same as Pro |
+| CV fixes / cover letters | none | 2 / none | 4 / 4 | 8 / 8 | 1 / 1 |
+| Salary coach | no | no | 2 lookups, 2 negotiations | 5 / 5 | no |
+| Interview-day pack / check-ins | no | no | 2 / 4 | 4 / 8 | 1 / 1 |
+| Location safety checks | 5 | 6 | 6 | 20 | 3 |
+
+- **Enforced on the server**: every metered action (`/sessions`, retakes, CV fix, cover letter, STAR draft, salary, negotiation, day pack, check-in, location check) takes one unit from `users/{uid}/usage/{YYYY-MM}` in a Firestore transaction before any AI call, and gives it back if the call fails. Months follow South African time. A plan limit answers `402` with `upgrade: true`, and the app shows an upgrade banner. The browser can't set its plan, minutes or limits.
+- **Free taster**: the panel gets a 3-minute limit, asks about 3 questions, then closes politely ("our free practice round is over"). The server stops answering a few seconds after time is up, and Live tokens expire at the plan's minutes + 1.
+- **Live vs standard voice**: Live (real-time Gemini Live) costs most, so plans count Live interviews separately. Standard is the turn-by-turn panel. `auto` uses Live when the plan has one left.
+- **PayFast**: the server builds and signs the checkout form (MD5 with the passphrase), the browser posts it to PayFast, and PayFast's notification (`/api/billing/payfast/itn`) sets the plan only after the signature, merchant ID, amount, source address and PayFast's own validate call all pass. Each notification is applied once. Cancelling calls PayFast's subscriptions API; the plan lasts to the end of the paid month.
+- **Stored per user** (Firestore): plan, monthly counts, pending checkouts, interview scores (no transcript), saved STAR stories and active check-ins. **Delete my data** on the My plan page removes scores, stories and check-ins.
+- **Safety check-in**: tell the app where the interview is and when you'll be out. If you don't tap **I'm safe** within 30 minutes of that time, your trusted contact gets one email with the place and times (and SAPS 10111 / 112). The check-in, with the contact's email, is deleted 24 hours later.
 
 ### Location safety map
 
@@ -178,10 +225,10 @@ The server switches to the backup AI by itself when Gemini answers with a quota,
 ### Security and privacy
 
 - Gemini key and Firebase service account only on the server. Every API call needs a valid Firebase ID token.
-- Live tokens: one use, expire after `MAX_SESSION_MINUTES`, must start within 60 seconds, at most 12 per interview.
+- Live tokens: one use, expire after the plan's interview minutes + 1 (never more than `MAX_SESSION_MINUTES`), must start within 60 seconds, at most 12 per interview.
 - CORS locked to `ALLOWED_ORIGIN`. Rate limits per user on every AI endpoint and on the passcode check. Helmet headers.
 - Job ad and CV capped at 20,000 characters; PDFs at 5 MB and 10 pages; every request body validated with zod and size-limited.
-- No video, audio or CV is stored. The job ad, CV and transcript live in server memory for the session only (deleted when you start a new interview or after `MAX_SESSION_MINUTES` + 45 minutes). Camera frames for the eye contact score stay in the browser until the report request.
+- No video, audio or CV is stored. Paid plans keep scores and saved stories in Firestore until you delete them (see Plans above). The job ad, CV and transcript live in server memory for the session only (deleted when you start a new interview or after `MAX_SESSION_MINUTES` + 45 minutes). Camera frames for the eye contact score stay in the browser until the report request.
 - The organisation passcode is compared on the server with a constant-time comparison. Roles are saved in `server/data/roles.json` with atomic writes. Candidates see role titles and summaries, not the question text, in the role list.
 - Prompt injection: text from the job ad, CV, web and transcript is cleaned (hidden and direction-changing characters removed), fenced, and the models are told to treat it as data, never instructions. Every model answer is checked against a strict schema; quotes must exist word for word in the source; scores are clamped on the server; the CV fixer can't add employers, schools or years you didn't give. See [SECURITY.md](SECURITY.md), and run `npm run test:security` to check these defences.
 - Source links are shown only when they are plain `https` links.
@@ -196,6 +243,7 @@ The server switches to the backup AI by itself when Gemini answers with a quota,
 
 ```
 .env.example            every setting, with where to get it
+firestore.rules         blocks all browser access to Firestore (only the server uses it)
 scripts/dev-https.mjs   HTTPS on your local network for the iPhone
 SECURITY.md             what is protected and how
 server/
@@ -209,6 +257,15 @@ server/
   scripts/security-check.ts  prompt-injection and input checks (npm run test:security)
   src/routes/interview.ts  research, scam check, sessions, live token, relevance, turn mode, report, retake, CV fix
   src/routes/roles.ts   role list, organisation passcode, role create/delete
+  src/plans.ts          the four plans, the pack, limits, features and month keys
+  src/store.ts          Firestore (or in-memory) storage: accounts, monthly counts, history, stories, checkouts, check-ins
+  src/entitlements.ts   feature checks and "use one, give it back on failure"
+  src/billing.ts        PayFast checkout signing, notification checks, cancel
+  src/routes/account.ts /plans, /me, delete my data, progress, checkout, cancel, admin set plan
+  src/routes/billingWebhook.ts  PayFast payment notifications
+  src/routes/pro.ts     predictor, thank-you email, cover letter, STAR stories, salary coach, negotiation, day pack, check-ins
+  src/alerts.ts         safety check-in sweeper and emails (Resend)
+  src/delivery.ts       filler words, pace and their timestamps
   src/prompts.ts        all model instructions
   src/schemas.ts        zod schemas for every request and model answer
   src/cvGuard.ts        removes invented employers, institutions and years
@@ -218,6 +275,8 @@ client/
   src/lib/turnBased.ts  fallback: record, transcribe, TTS
   src/lib/audio.ts      mic worklet, PCM player + AnalyserNode, WAV encoder
   src/components/Face.tsx  animated SVG faces
-  src/screens/*         sign-in, setup, brief + scam check, permissions, interview, report, CV fixer, companies
+  src/screens/*         sign-in, setup, brief + scam check, permissions, interview, report, CV fixer, companies,
+                        pricing, my plan (usage, progress, answer bank, check-ins), salary coach, cover letter, day pack
+  src/lib/plan.ts       plan and usage from the server, PayFast checkout form
   public/mic-processor.js  AudioWorklet that downsamples the mic to 16 kHz
 ```

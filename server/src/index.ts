@@ -7,6 +7,11 @@ import { env } from "./env.js";
 import { interviewRouter } from "./routes/interview.js";
 import { rolesRouter } from "./routes/roles.js";
 import { locationRouter } from "./routes/location.js";
+import { accountRouter } from "./routes/account.js";
+import { billingWebhookRouter } from "./routes/billingWebhook.js";
+import { proRouter } from "./routes/pro.js";
+import { PlanError } from "./entitlements.js";
+import { startCheckinSweeper } from "./alerts.js";
 import { SessionError } from "./sessions.js";
 import { ModelOutputError } from "./gemini.js";
 import { BackupError, backupProviders } from "./backup.js";
@@ -31,12 +36,17 @@ app.use(
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, searchEnabled: env.GEMINI_SEARCH_ENABLED,
-    backupAi: backupProviders.map((p) => p.name), maxSessionMinutes: env.MAX_SESSION_MINUTES });
+    backupAi: backupProviders.map((p) => p.name), maxSessionMinutes: env.MAX_SESSION_MINUTES,
+    liveVideo: env.LIVE_VIDEO_FPS > 0, liveVideoFps: env.LIVE_VIDEO_FPS });
 });
 
+// PayFast posts form data with no browser Origin; it is verified inside the route, not by sign-in.
+app.use("/api", billingWebhookRouter);
+app.use("/api", accountRouter);
 app.use("/api", rolesRouter);
 app.use("/api", locationRouter);
 app.use("/api", interviewRouter);
+app.use("/api", proRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found." });
@@ -47,6 +57,10 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof ZodError) {
     const first = err.issues[0];
     res.status(400).json({ error: first ? `${first.path.join(".") || "input"}: ${first.message}` : "Invalid input." });
+    return;
+  }
+  if (err instanceof PlanError) {
+    res.status(402).json({ error: err.message, upgrade: true, feature: err.feature ?? null });
     return;
   }
   if (err instanceof SessionError) {
@@ -87,4 +101,5 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 app.listen(env.PORT, "0.0.0.0", () => {
   console.log(`[interview-twin] API listening on http://localhost:${env.PORT}`);
   console.log(`[interview-twin] Allowed origins: ${env.ALLOWED_ORIGINS.join(", ")}`);
+  startCheckinSweeper();
 });

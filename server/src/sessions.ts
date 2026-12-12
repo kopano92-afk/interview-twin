@@ -1,7 +1,25 @@
 import { randomBytes } from "node:crypto";
 import { env } from "./env.js";
 import type { CompanyBrief, Role, TranscriptTurn } from "./types.js";
-import type { Report } from "./schemas.js";
+import type { Industry, PanelStyle, Report } from "./schemas.js";
+import type { Feature, PlanId } from "./plans.js";
+import type { ConsumeResult } from "./store.js";
+
+/** What the user's plan allowed when this session started. Fixed for the session's life. */
+export interface SessionTier {
+  planId: PlanId;
+  /** Longest the interview may run. */
+  minutes: number;
+  /** Main questions the panel aims for. */
+  questions: number;
+  /** "live" sessions may also fall back to turn-based; "standard" sessions are turn-based only. */
+  transport: "live" | "standard";
+  features: Feature[];
+  style: PanelStyle;
+  industry: Industry;
+  /** True when this was the free taster: the panel closes by saying the free round is over. */
+  taster: boolean;
+}
 
 /**
  * Interview sessions live in memory only. Nothing here is written to disk:
@@ -26,14 +44,44 @@ export interface InterviewSession {
   retakesUsed: number;
   /** Location safety result, kept so the page can be reopened without new searches. */
   locationSafety?: unknown;
+  tier: SessionTier;
+  /** What creating this session used, so it can be given back if the start fails. */
+  credit: ConsumeResult | null;
+  /** When the turn-based interview started (server clock), for the time limit. */
+  turnStartedAt?: number;
+  /** When the current turn-based retake or negotiation round started. */
+  roundStartedAt?: number;
+  /** Seconds into the interview of each frame sent with the report. */
+  frameTimes?: number[];
+  /** The answer being retaken (index into report.answers, or -1 for the weakest). */
+  retakeTarget?: number;
+  /** A retake or negotiation round is charged once, when it starts, and reset when it is scored. */
+  retakeCharged?: boolean;
+  negotiationCharged?: boolean;
+  negotiationTranscript?: TranscriptTurn[];
+  /** Results cached for the life of the session so asking twice never costs twice. */
+  cache: { predict?: unknown; thankYou?: unknown; salary?: SalaryResult; dayPack?: unknown; cvFix?: unknown; coverLetter?: unknown };
+}
+
+export interface SalaryResult {
+  found: boolean;
+  roleMatched: string;
+  period: "month" | "year";
+  low: number;
+  mid: number;
+  high: number;
+  notes: string[];
+  askFor: number;
+  scripts: { situation: string; say: string }[];
+  sources: { title: string; uri: string }[];
 }
 
 const sessions = new Map<string, InterviewSession>();
 const MAX_SESSIONS_PER_USER = 3;
 
 function ttlMs() {
-  // Interview time plus time to read the report, fix the CV and retake a question.
-  return (env.MAX_SESSION_MINUTES + 45) * 60_000;
+  // Interview time plus time for the report, CV fixer, retakes, salary coach and day pack.
+  return (env.MAX_SESSION_MINUTES + 105) * 60_000;
 }
 
 export function createSession(input: {
@@ -42,6 +90,8 @@ export function createSession(input: {
   cv: string;
   companyBrief: CompanyBrief | null;
   role: InterviewSession["role"];
+  tier: SessionTier;
+  credit: ConsumeResult | null;
 }): InterviewSession {
   const mine = [...sessions.values()].filter((s) => s.uid === input.uid).sort((a, b) => a.createdAt - b.createdAt);
   while (mine.length >= MAX_SESSIONS_PER_USER) {
@@ -63,6 +113,9 @@ export function createSession(input: {
     report: null,
     liveTokensIssued: 0,
     retakesUsed: 0,
+    tier: input.tier,
+    credit: input.credit,
+    cache: {},
   };
   sessions.set(session.id, session);
   return session;

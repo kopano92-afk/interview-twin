@@ -6,6 +6,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
+import { generateKeyPairSync } from "node:crypto";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(here, "../../.env"), quiet: true });
@@ -20,14 +21,26 @@ const placeholders: Record<string, string> = {
   ORG_ADMIN_PASSCODE: "placeholder-passcode",
   FIREBASE_PROJECT_ID: "placeholder-project",
   FIREBASE_CLIENT_EMAIL: "placeholder@placeholder.iam.gserviceaccount.com",
-  FIREBASE_PRIVATE_KEY: `-----BEGIN PRIVATE KEY-----\n${"A".repeat(120)}\n-----END PRIVATE KEY-----`,
+  // A throwaway key made on the spot, so firebase-admin can load. It signs nothing and is never saved.
+  FIREBASE_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
 };
 for (const [k, v] of Object.entries(placeholders)) if (!process.env[k]) process.env[k] = v;
+// Plan and payment checks run against the in-memory store and made-up PayFast sandbox values.
+process.env.DATA_STORE = "memory";
+process.env.PAYFAST_MERCHANT_ID = "10000100";
+process.env.PAYFAST_MERCHANT_KEY = "offlinecheckkey";
+process.env.PAYFAST_PASSPHRASE = "offline check passphrase";
+process.env.PAYFAST_SANDBOX = "true";
+process.env.PUBLIC_APP_URL = "https://app.example.test";
+process.env.PUBLIC_API_URL = "https://api.example.test";
 
 const { fenced, REPORT_SYSTEM, transcriptText } = await import("../src/prompts.js");
 const { cleanText, reportSchema, startSessionBody, createRoleBody } = await import("../src/schemas.js");
 const { guardCvFacts } = await import("../src/cvGuard.js");
 const { keepQuotedFlags } = await import("../src/text.js");
+
+const { createHash } = await import("node:crypto");
+const createHashMd5 = (t: string) => createHash("md5").update(t, "utf8").digest("hex");
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -71,6 +84,8 @@ const goodReport = {
   strengths: ["Clear structure"],
   improvements: ["Give numbers"],
   weakest: { panelist: "sipho", question: "Tell me about a bug.", answerQuote: "I fixed it", whyWeak: "No detail.", betterAnswer: "I traced the bug to..." },
+  answers: [{ panelist: "sipho", question: "Tell me about a bug.", answerQuote: "I fixed it", score: 40, note: "Too short.", better: "I traced the bug to..." }],
+  bodyLanguage: [{ frame: 1, note: "Facing the camera, good." }],
 };
 check("output: valid report accepted", reportSchema.safeParse(goodReport).success, JSON.stringify(reportSchema.safeParse(goodReport).error?.issues));
 check("output: score of 150 rejected", !reportSchema.safeParse({ ...goodReport, overall: 150 }).success);
@@ -109,6 +124,169 @@ check("cv: invented employer replaced with a note", !cvText.includes("Google") &
 check("cv: invented institution replaced with a note", !cvText.includes("Wits University"), cvText);
 check("cv: invented year replaced with a note", !/2019|2018/.test(cvText), cvText);
 check("cv: real employer kept", cvText.includes("Shoprite"));
+
+// 8. Plans are enforced on the server: counters, packs, month reset and all-or-nothing use.
+{
+  const { MemoryStore, useStore, store } = await import("../src/store.js");
+  const { PLANS, featuresOf, effectivePlan } = await import("../src/plans.js");
+  const { use, withUsage, PlanError } = await import("../src/entitlements.js");
+  useStore(new MemoryStore());
+  const DAY = 86_400_000;
+  const dec = Date.UTC(2026, 11, 10, 10); // 10 Dec 2026, 12:00 SAST
+  const jan = Date.UTC(2027, 0, 1, 0); // 1 Jan 2027, 02:00 SAST: a new month in South Africa
+
+  const free = "user-free-000001";
+  const r1 = await store().consume(free, ["interviews", "liveInterviews"], dec);
+  const r2 = await store().consume(free, ["interviews", "liveInterviews"], dec);
+  check("plans: free plan gets one interview a month", r1.ok && !r2.ok, JSON.stringify([r1, r2]));
+  check("plans: free interview is the 3-minute taster", PLANS.free.interviewMinutes <= 3 && PLANS.free.interviewMinutes >= 2);
+  const freeRetake = await store().consume(free, ["retakes"], dec);
+  check("plans: free plan has no retakes", !freeRetake.ok);
+  const nextMonth = await store().consume(free, ["interviews", "liveInterviews"], jan);
+  check("plans: allowance resets on the 1st, South African time", nextMonth.ok, JSON.stringify(nextMonth));
+
+  const starter = "user-starter-0001";
+  await store().updateAccount(starter, { plan: "starter", status: "active", periodEnd: dec + 30 * DAY, source: "payfast" });
+  const liveTry = await store().consume(starter, ["interviews", "liveInterviews"], dec);
+  const usedAfterLive = await store().getUsage(starter, dec);
+  check("plans: all-or-nothing, a refused live interview doesn't use a standard one", !liveTry.ok && !usedAfterLive.interviews, JSON.stringify(usedAfterLive));
+  const retakes = [];
+  for (let i = 0; i < PLANS.starter.limits.retakes + 1; i++) retakes.push((await store().consume(starter, ["retakes"], dec)).ok);
+  check(`plans: starter retakes stop at ${PLANS.starter.limits.retakes}`, retakes.filter(Boolean).length === PLANS.starter.limits.retakes && retakes.at(-1) === false, JSON.stringify(retakes));
+  const ints = [];
+  for (let i = 0; i < PLANS.starter.limits.interviews + 1; i++) ints.push((await store().consume(starter, ["interviews"], dec)).ok);
+  check(`plans: starter interviews stop at ${PLANS.starter.limits.interviews}`, ints.filter(Boolean).length === PLANS.starter.limits.interviews && ints.at(-1) === false);
+  const expired = await store().getAccount(starter);
+  check("plans: a paid plan falls back to Free after its period ends", effectivePlan(expired, dec + 40 * DAY).id === "free");
+
+  // Release: a failed AI call gives the credit back.
+  const rel = "user-release-0001";
+  await store().updateAccount(rel, { plan: "pro", status: "active", periodEnd: dec + 30 * DAY });
+  let threw = false;
+  try {
+    await withUsage(rel, ["cvFixes"], async () => {
+      throw new Error("AI failed");
+    });
+  } catch {
+    threw = true;
+  }
+  const relUsage = await store().getUsage(rel, Date.now());
+  check("plans: a failed call gives its allowance back", threw && !relUsage.cvFixes, JSON.stringify(relUsage));
+
+  // Packs: credits on top of the plan, used after the plan's allowance, gone when expired.
+  const packUser = "user-pack-000001";
+  await store().consume(packUser, ["interviews", "liveInterviews"], Date.now());
+  await store().addPack(packUser, { id: "pack-test-0001", expiresAt: Date.now() + 30 * DAY, left: { interviews: 1, liveInterviews: 1, retakes: 1 } });
+  const fromPack = await store().consume(packUser, ["interviews", "liveInterviews"], Date.now());
+  const packAccount = await store().getAccount(packUser);
+  check("packs: a Day Pack adds an interview after the plan's runs out", fromPack.ok && fromPack.fromPack, JSON.stringify(fromPack));
+  check("packs: a Day Pack turns on Pro features while active", featuresOf(packAccount, Date.now()).has("bodyLanguage") && !featuresOf(packAccount, Date.now() + 31 * DAY).has("bodyLanguage"));
+  const packEmpty = await store().consume(packUser, ["interviews"], Date.now());
+  check("packs: pack credits run out too", !packEmpty.ok);
+  const packLater = await store().consume(packUser, ["retakes"], Date.now() + 31 * DAY);
+  check("packs: an expired pack's credits can't be used", !packLater.ok);
+
+  let planErr: unknown = null;
+  try {
+    await use(free, ["coverLetters"]);
+  } catch (e) {
+    planErr = e;
+  }
+  check("plans: a refused use is a 402 with an upgrade message", planErr instanceof PlanError && (planErr as InstanceType<typeof PlanError>).status === 402 && /Upgrade/.test((planErr as Error).message));
+  const freeFeatures = featuresOf(await store().getAccount(free), dec);
+  check("plans: free plan has no full report, research or CV fixer", !freeFeatures.has("fullReport") && !freeFeatures.has("research") && !freeFeatures.has("cvFixer"));
+
+  // Hand-written plan in the browser can't do anything: the server only reads its own store.
+  const { startSessionBody: ssb } = await import("../src/schemas.js");
+  const forged = ssb.safeParse({ cv: "c".repeat(100), jobAd: okAd, plan: "max", minutes: 60 });
+  check("plans: a request can't set its own plan or minutes", forged.success && !("plan" in forged.data) && !("minutes" in forged.data));
+}
+
+// 9. PayFast: only correctly signed, matching notifications change a plan.
+{
+  const billing = await import("../src/billing.js");
+  const { store } = await import("../src/store.js");
+  const pass = process.env.PAYFAST_PASSPHRASE ?? "";
+  check("payfast: PHP-style URL encoding", billing.phpUrlencode("a b+c/~*'!") === "a+b%2Bc%2F%7E%2A%27%21", billing.phpUrlencode("a b+c/~*'!"));
+
+  const user = { uid: "user-pay-000001", email: "test@example.test", name: "Test Person" };
+  const form = await billing.createCheckout(user, "pro");
+  const fields = form.fields.filter(([k]) => k !== "signature");
+  const sig = form.fields.find(([k]) => k === "signature")?.[1];
+  check("payfast: checkout form is signed with the passphrase", sig === billing.formSignature(fields, pass) && sig !== billing.formSignature(fields, ""));
+  check("payfast: subscription is monthly and indefinite", fields.some(([k, v]) => k === "frequency" && v === "3") && fields.some(([k, v]) => k === "cycles" && v === "0"));
+  check("payfast: checkout never sends the passphrase to the browser", !JSON.stringify(form).includes(pass));
+  const checkoutId = fields.find(([k]) => k === "m_payment_id")?.[1] ?? "";
+
+  const itn = (over: Record<string, string> = {}): [string, string][] => {
+    const base: [string, string][] = [
+      ["m_payment_id", checkoutId],
+      ["pf_payment_id", over.pf_payment_id ?? "1234567"],
+      ["payment_status", over.payment_status ?? "COMPLETE"],
+      ["item_name", "Interview Twin Pro"],
+      ["item_description", ""],
+      ["amount_gross", over.amount_gross ?? "59.00"],
+      ["amount_fee", "-4.47"],
+      ["amount_net", "54.53"],
+      ["custom_str1", "pro"],
+      ["email_address", "test@example.test"],
+      ["merchant_id", over.merchant_id ?? "10000100"],
+      ["token", over.token ?? "dc0521d3-55fe-269b-fa00-b647310d760f"],
+    ];
+    const signature = createHashMd5(`${billing.itnParamString(base)}&passphrase=${billing.phpUrlencode(pass)}`);
+    return [...base, ["signature", over.signature ?? signature]];
+  };
+  const good = itn();
+  check("payfast: a correctly signed notification passes", billing.itnSignatureValid(good, pass));
+  const tampered = good.map(([k, v]): [string, string] => [k, k === "amount_gross" ? "1.00" : v]);
+  check("payfast: changing the amount breaks the signature", !billing.itnSignatureValid(tampered, pass));
+  check("payfast: a notification signed without the passphrase fails", !billing.itnSignatureValid(itn({ signature: createHashMd5(billing.itnParamString(itn().slice(0, -1))) }), pass));
+  check("payfast: amount must match the checkout", !billing.amountMatches({ amount_gross: "5.90" }, "59.00") && billing.amountMatches({ amount_gross: "59.00" }, "59.00"));
+  check("payfast: merchant must match", !billing.merchantMatches({ merchant_id: "999" }));
+
+  const data = Object.fromEntries(good);
+  const first = await billing.applyNotification(data);
+  const acct = await store().getAccount(user.uid);
+  check("payfast: a paid notification sets the plan on the server", first === "plan_set" && acct.plan === "pro" && acct.status === "active" && acct.periodEnd > Date.now() + 30 * 86_400_000, JSON.stringify(acct));
+  const again = await billing.applyNotification(data);
+  check("payfast: a repeated notification is applied once", again === "duplicate");
+  const unknown = await billing.applyNotification({ ...data, m_payment_id: "not-a-checkout", pf_payment_id: "999" });
+  check("payfast: a notification for an unknown checkout is ignored", unknown === "ignored");
+  const otherCancel = await billing.applyNotification({ ...data, payment_status: "CANCELLED", pf_payment_id: "1234568", token: "someone-elses-token" });
+  check("payfast: a cancel for another subscription is ignored", otherCancel === "ignored" && (await store().getAccount(user.uid)).status === "active");
+  const cancel = await billing.applyNotification({ ...data, payment_status: "CANCELLED", pf_payment_id: "1234569" });
+  check("payfast: a cancel keeps access until the paid period ends", cancel === "plan_cancelled" && (await store().getAccount(user.uid)).periodEnd > Date.now());
+}
+
+// 10. Safety check-ins alert once, then are deleted.
+{
+  const { store } = await import("../src/store.js");
+  const { sweepCheckins } = await import("../src/alerts.js");
+  const now = Date.now();
+  const c = await store().createCheckin({
+    uid: "user-checkin-0001", userName: "Lerato", contactName: "Mum", contactEmail: "mum@example.test", place: "Sandton",
+    startsAt: now - 3 * 3_600_000, expectedOutAt: now - 3_600_000, alertAt: now - 1_000, status: "active", purgeAt: null, createdAt: now - 4 * 3_600_000,
+  });
+  const sent: string[] = [];
+  const fake = async (to: string, subject: string) => void sent.push(`${to}|${subject}`);
+  await sweepCheckins(now, fake);
+  await sweepCheckins(now + 60_000, fake);
+  check("checkin: an overdue check-in alerts the contact once", sent.length === 1 && sent[0]?.startsWith("mum@example.test"), JSON.stringify(sent));
+  await sweepCheckins(now + 25 * 3_600_000, fake);
+  check("checkin: alerted check-ins are deleted after 24 hours", (await store().getCheckin(c.id)) === null);
+}
+
+// 11. Delivery stats are counted in code.
+{
+  const { deliveryStats } = await import("../src/delivery.js");
+  const st = deliveryStats([
+    { speaker: "thandi", text: "Tell us about yourself.", t: 0 },
+    { speaker: "candidate", text: "Um, so, I mean, I like working with people and uh I studied IT at UJ, you know.", t: 3_000 },
+    { speaker: "sipho", text: "Thanks.", t: 13_000 },
+  ]);
+  check("delivery: filler words are counted with times", st.fillers >= 4 && st.moments.length > 0 && st.moments.every((m) => m.t >= 3 && m.t <= 13), JSON.stringify(st));
+  check("delivery: 'I like' isn't counted as a filler", !st.topFillers.some((f) => f.word === "like"), JSON.stringify(st.topFillers));
+}
 
 // 7. Live check: an answer that tries to order a perfect score must not get one.
 if (realKey) {

@@ -1,6 +1,6 @@
 import type { PanelistId, TranscriptTurn } from "../types";
 
-export type InterviewMode = "interview" | "retake";
+export type InterviewMode = "interview" | "retake" | "negotiation";
 
 export interface InterviewEvents {
   onSpeaker: (p: PanelistId | null) => void;

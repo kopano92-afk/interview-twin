@@ -1,5 +1,67 @@
 import { useState } from "react";
-import { safeLinks, type ScamCheck, type SessionInfo } from "../types";
+import { api } from "../lib/api";
+import { STYLES, INDUSTRIES, safeLinks, type ScamCheck, type SessionInfo } from "../types";
+
+interface Predicted {
+  questions: { question: string; why: string; tip: string }[];
+}
+
+/** Pro: likely questions for this job, from the ad, the research and the CV. */
+function Predictor({ sessionId, allowed }: { sessionId: string; allowed: boolean }) {
+  const [data, setData] = useState<Predicted | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!allowed) {
+    return (
+      <section className="card locked-card">
+        <h3>Likely questions for this job</h3>
+        <p className="hint">
+          See the questions this panel is most likely to ask, with a tip for each. Part of Starter and up. <a href="#/pricing">See plans</a>
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section className="card">
+      <div className="row between">
+        <h3>Likely questions for this job</h3>
+        {!data && (
+          <button
+            className="btn small"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                setData(await api<Predicted>("/predict", { body: { sessionId } }));
+              } catch (err) {
+                setError((err as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? "Thinking…" : "Predict them"}
+          </button>
+        )}
+      </div>
+      {error && <p className="error">{error}</p>}
+      {data && (
+        <ol className="predicted">
+          {data.questions.map((q, i) => (
+            <li key={i}>
+              <strong>{q.question}</strong>
+              <p className="muted">{q.why}</p>
+              <p>
+                <b>Tip:</b> {q.tip}
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
 import { LocationSafety } from "../components/LocationSafety";
 
 function ScamBanner({ check }: { check: ScamCheck }) {
@@ -94,6 +156,22 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
       {scam && <ScamBanner check={scam} />}
       {info.scamCheckFailed && <p className="warn">The job scam check couldn't run this time.</p>}
       {info.researchError && <p className="warn">{info.researchError}</p>}
+      {info.researchSkipped && (
+        <p className="hint">
+          {info.researchSkipped} <a href="#/pricing">See plans</a>
+        </p>
+      )}
+      <div className="session-meta">
+        <span className={`plan-badge ${info.plan}`}>{info.transport === "live" ? "Live voice" : "Standard voice"}</span>
+        <span className="pill">{info.maxSessionMinutes} minutes</span>
+        {info.style !== "standard" && <span className="pill">{STYLES.find((x) => x.id === info.style)?.label} panel</span>}
+        {info.industry !== "general" && <span className="pill">{INDUSTRIES.find((x) => x.id === info.industry)?.label}</span>}
+      </div>
+      {info.taster && (
+        <p className="callout small">
+          This is your free practice round: {info.maxSessionMinutes} minutes, then the panel wraps up and you get your score.
+        </p>
+      )}
       {b ? (
         <section className="card brief">
           <p className="big-text">{b.whatTheyDo}</p>
@@ -118,6 +196,18 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
               ))}
             </ul>
           </div>
+          {(b.whatTheyLookFor?.length || b.questionsToAsk?.length) ? (
+            <div className="grid2">
+              {list("What they look for", b.whatTheyLookFor ?? [])}
+              {list("Smart questions to ask them", b.questionsToAsk ?? [])}
+            </div>
+          ) : (
+            !info.features.includes("deepDive") && (
+              <p className="hint">
+                Pro adds a deep dive: what this company looks for and smart questions to ask them. <a href="#/pricing">See plans</a>
+              </p>
+            )
+          )}
           {!b.webChecked && (
             <p className="hint">Not checked on the web: the search service was busy, so this brief comes from the ad alone.</p>
           )}
@@ -139,6 +229,7 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
       ) : (
         !info.researchError && <p className="lead">The panel will work from the job ad and your CV.</p>
       )}
+      <Predictor sessionId={info.sessionId} allowed={info.features.includes("predictor")} />
       <LocationSafety sessionId={info.sessionId} onTrap={() => setLocationTrap(true)} />
       <button className={`btn big ${risky ? "" : "primary"}`} onClick={onContinue}>
         {risky ? "Continue anyway" : "Meet the panel"}

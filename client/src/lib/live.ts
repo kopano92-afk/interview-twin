@@ -10,6 +10,8 @@ interface TokenResponse {
   apiVersion: string;
   expiresAt: number;
   maxMinutes: number;
+  /** Camera frames per second sent to Gemini Live. 0 = audio only (the default, to keep cost down). */
+  videoFps?: number;
   config: LiveConnectConfig;
 }
 
@@ -17,8 +19,8 @@ const PANELISTS = new Set<PanelistId>(["thandi", "sipho", "ceo"]);
 
 /**
  * Real-time interview over the Gemini Live API. The browser connects straight to Gemini with a
- * short-lived, single-use token minted by our server, streams 16 kHz mic audio and ~1 fps camera
- * frames, and plays the panel's 24 kHz audio through the shared PcmPlayer.
+ * short-lived, single-use token minted by our server, streams 16 kHz mic audio (and camera frames
+ * only if the server allows video), and plays the panel's 24 kHz audio through the shared PcmPlayer.
  */
 export class LiveInterview implements InterviewController {
   readonly kind = "live" as const;
@@ -43,6 +45,8 @@ export class LiveInterview implements InterviewController {
     private opts: {
       sessionId: string;
       mode: InterviewMode;
+      /** Retake: which answer in the report to retake. */
+      answerIndex?: number;
       stream: MediaStream;
       player: PcmPlayer;
       getFrame: () => string | null;
@@ -51,20 +55,27 @@ export class LiveInterview implements InterviewController {
   ) {}
 
   async start() {
-    this.tokenInfo = await api<TokenResponse>("/live-token", { body: { sessionId: this.opts.sessionId, mode: this.opts.mode } });
+    this.tokenInfo = await api<TokenResponse>("/live-token", { body: this.tokenBody() });
     await this.connect(false);
     this.startedAt = Date.now();
     this.opts.events.onStatus("Connected");
     await this.mic.start(this.opts.stream);
     this.mic.onChunk = (pcm, rms) => this.sendAudio(pcm, rms);
 
-    this.timers.push(window.setInterval(() => this.sendFrame(), 1000));
+    const fps = this.tokenInfo.videoFps ?? 0;
+    if (fps > 0) this.timers.push(window.setInterval(() => this.sendFrame(), Math.round(1000 / fps)));
     this.timers.push(window.setInterval(() => this.tick(), 500));
     this.send(
       this.opts.mode === "interview"
         ? "[CONTROL] The candidate is ready and can hear you. Start the interview now."
-        : "[CONTROL] The candidate is ready. Start the retake now.",
+        : this.opts.mode === "negotiation"
+          ? "[CONTROL] The candidate is ready. Start the negotiation now with your offer."
+          : "[CONTROL] The candidate is ready. Start the retake now.",
     );
+  }
+
+  private tokenBody() {
+    return { sessionId: this.opts.sessionId, mode: this.opts.mode, ...(this.opts.answerIndex !== undefined ? { answerIndex: this.opts.answerIndex } : {}) };
   }
 
   private async connect(resume: boolean) {
@@ -121,7 +132,7 @@ export class LiveInterview implements InterviewController {
         await this.connect(true);
       } catch {
         // The token may be spent or expired: ask the server for a fresh one and resume the same conversation.
-        this.tokenInfo = await api<TokenResponse>("/live-token", { body: { sessionId: this.opts.sessionId, mode: this.opts.mode } });
+        this.tokenInfo = await api<TokenResponse>("/live-token", { body: this.tokenBody() });
         await this.connect(true);
       }
       if (!this.resumeHandle) this.send("[CONTROL] The connection dropped. Continue the interview where you left off.");
@@ -244,7 +255,7 @@ export class LiveInterview implements InterviewController {
     const elapsed = now - this.startedAt;
     if (!this.wrapUpSent && elapsed > maxMs - 45_000) {
       this.wrapUpSent = true;
-      this.send("[CONTROL] Time is almost up. Ask no new questions. Close the interview now and call end_interview.");
+      this.send("[CONTROL] TIME_UP: time is almost up. Ask no new questions. Close now and call end_interview.");
     }
     if (elapsed > maxMs + 20_000) {
       this.finish();

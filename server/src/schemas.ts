@@ -34,16 +34,30 @@ export const researchBody = z.object({
   jobAd: clean(LIMITS.JOB_AD_CHARS, 30, "Paste the full job ad."),
 });
 
+export const PANEL_STYLES = ["friendly", "standard", "tough", "stress"] as const;
+export const INDUSTRIES = ["general", "tech", "finance", "retail", "government", "healthcare", "hospitality", "callcentre", "engineering", "graduate"] as const;
+export type PanelStyle = (typeof PANEL_STYLES)[number];
+export type Industry = (typeof INDUSTRIES)[number];
+
 export const startSessionBody = z.object({
   jobAd: clean(LIMITS.JOB_AD_CHARS).optional().default(""),
   cv: clean(LIMITS.CV_CHARS, 80, "Paste your CV (at least a few lines)."),
   roleId: z.string().trim().max(32).optional(),
   research: z.boolean().optional().default(true),
+  /** live: Gemini Live voice panel. standard: turn-based (cheaper). auto: live if the plan has a live interview left. */
+  mode: z.enum(["auto", "live", "standard"]).default("auto"),
+  style: z.enum(PANEL_STYLES).default("standard"),
+  industry: z.enum(INDUSTRIES).default("general"),
 });
+
+export const interviewMode = z.enum(["interview", "retake", "negotiation"]);
+export type InterviewMode = z.infer<typeof interviewMode>;
 
 export const liveTokenBody = z.object({
   sessionId: z.string().max(64),
-  mode: z.enum(["interview", "retake"]).default("interview"),
+  mode: interviewMode.default("interview"),
+  /** Retake: which answer from report.answers to retake. Default is the weakest answer. */
+  answerIndex: z.number().int().min(0).max(30).optional(),
 });
 
 export const relevanceBody = z.object({
@@ -52,11 +66,15 @@ export const relevanceBody = z.object({
   answerSoFar: clean(6_000, 1),
 });
 
-export const turnStartBody = z.object({ sessionId: z.string().max(64), mode: z.enum(["interview", "retake"]).default("interview") });
+export const turnStartBody = z.object({
+  sessionId: z.string().max(64),
+  mode: interviewMode.default("interview"),
+  answerIndex: z.number().int().min(0).max(30).optional(),
+});
 
 export const turnAnswerBody = z.object({
   sessionId: z.string().max(64),
-  mode: z.enum(["interview", "retake"]).default("interview"),
+  mode: interviewMode.default("interview"),
   audioWavBase64: z
     .string()
     .min(1000, "That answer was too short to hear.")
@@ -74,6 +92,8 @@ export const reportBody = z.object({
   sessionId: z.string().max(64),
   transcript: transcriptSchema.optional(),
   frames: z.array(frameSchema).max(LIMITS.REPORT_FRAMES).default([]),
+  /** Seconds since the interview started for each frame, for body language moments. */
+  frameTimes: z.array(z.number().int().min(0).max(4 * 60 * 60)).max(LIMITS.REPORT_FRAMES).optional(),
 });
 
 export const retakeScoreBody = z.object({
@@ -82,6 +102,43 @@ export const retakeScoreBody = z.object({
 });
 
 export const cvFixBody = z.object({ sessionId: z.string().max(64) });
+export const sessionOnlyBody = z.object({ sessionId: z.string().max(64) });
+
+export const storyDraftBody = z.object({ sessionId: z.string().max(64), answerIndex: z.number().int().min(0).max(30) });
+export const storySaveBody = z.object({
+  title: shortText(120),
+  situation: clean(1_200, 1),
+  task: clean(1_200, 1),
+  action: clean(2_000, 1),
+  result: clean(1_200, 1),
+  tags: z.array(shortText(40)).max(8).default([]),
+});
+
+export const salaryBody = z.object({
+  sessionId: z.string().max(64),
+  city: clean(80).optional().default(""),
+  yearsExperience: z.number().int().min(0).max(50).optional(),
+});
+
+export const negotiationScoreBody = z.object({ sessionId: z.string().max(64), transcript: transcriptSchema.optional() });
+
+export const dayPackBody = z.object({
+  sessionId: z.string().max(64),
+  interviewAt: z.string().datetime({ offset: true }).optional(),
+  interviewPlace: clean(300).optional().default(""),
+});
+
+export const checkinBody = z
+  .object({
+    contactName: shortText(80),
+    contactEmail: z.string().trim().toLowerCase().email("Enter your contact's email address.").max(200),
+    place: shortText(300),
+    startsAt: z.number().int(),
+    expectedOutAt: z.number().int(),
+    userName: shortText(80),
+  })
+  .refine((b) => b.expectedOutAt > b.startsAt, { message: "The end time must be after the start time." })
+  .refine((b) => b.expectedOutAt - b.startsAt <= 12 * 60 * 60_000, { message: "Keep a check-in under 12 hours." });
 
 export const adminLoginBody = z.object({ passcode: z.string().min(1).max(200) });
 
@@ -97,6 +154,15 @@ export const createRoleBody = z.object({
 
 /* ------------------------------ model outputs ----------------------------- */
 
+export const answerReviewSchema = z.object({
+  panelist,
+  question: z.string().min(1).max(1_000),
+  answerQuote: z.string().min(1).max(2_000),
+  score,
+  note: z.string().min(1).max(500),
+  better: z.string().min(1).max(2_000),
+});
+
 export const reportSchema = z.object({
   overall: score,
   scores: z.object({ clarity: score, relevance: score, confidence: score, eyeContact: score }),
@@ -111,8 +177,11 @@ export const reportSchema = z.object({
     whyWeak: z.string().min(1).max(800),
     betterAnswer: z.string().min(1).max(2_000),
   }),
+  answers: z.array(answerReviewSchema).max(14),
+  bodyLanguage: z.array(z.object({ frame: z.number().int().min(1).max(12), note: z.string().min(1).max(300) })).max(8),
 });
 export type Report = z.infer<typeof reportSchema>;
+export type AnswerReview = z.infer<typeof answerReviewSchema>;
 
 export const retakeScoreSchema = z.object({
   originalScore: score,
@@ -152,6 +221,10 @@ export const companyBriefModelSchema = z.object({
   culture: z.string().max(800),
   challenges: z.array(z.string().max(300)).max(5),
   homeworkQuestions: z.array(z.string().max(400)).max(5),
+  /** Deep dive (Pro): smart questions for the candidate to ask the panel at the end. */
+  questionsToAsk: z.array(z.string().max(300)).max(6).default([]),
+  /** Deep dive (Pro): what interviewers at this company tend to value, from what the search found. */
+  whatTheyLookFor: z.array(z.string().max(300)).max(5).default([]),
 });
 
 export const cvFixSchema = z.object({
@@ -228,4 +301,62 @@ export const scamCheckModelSchema = z.object({
   summary: z.string().min(1).max(500),
   redFlags: z.array(z.object({ quote: z.string().max(400), why: z.string().min(1).max(400) })).max(8),
   checkedOut: z.array(z.string().max(300)).max(6),
+});
+
+/* ------------------------------ Pro feature outputs ----------------------------- */
+
+export const predictSchema = z.object({
+  questions: z
+    .array(z.object({ question: z.string().min(1).max(400), why: z.string().min(1).max(300), tip: z.string().min(1).max(400) }))
+    .min(3)
+    .max(10),
+});
+
+export const thankYouSchema = z.object({ subject: z.string().min(1).max(150), body: z.string().min(1).max(2_500) });
+
+export const coverLetterSchema = z.object({
+  greeting: z.string().min(1).max(120),
+  paragraphs: z.array(z.string().min(1).max(1_200)).min(2).max(5),
+  signOff: z.string().min(1).max(120),
+  fillIns: z.array(z.string().min(1).max(300)).max(8),
+});
+
+export const starSchema = z.object({
+  title: z.string().min(1).max(120),
+  situation: z.string().min(1).max(1_200),
+  task: z.string().min(1).max(1_200),
+  action: z.string().min(1).max(2_000),
+  result: z.string().min(1).max(1_200),
+  tags: z.array(z.string().min(1).max(40)).max(6),
+  fillIns: z.array(z.string().min(1).max(300)).max(6),
+});
+
+export const salaryModelSchema = z.object({
+  found: z.boolean(),
+  roleMatched: z.string().max(200),
+  currency: z.literal("ZAR").default("ZAR"),
+  period: z.enum(["month", "year"]),
+  low: z.number().min(0).max(100_000_000),
+  mid: z.number().min(0).max(100_000_000),
+  high: z.number().min(0).max(100_000_000),
+  notes: z.array(z.string().max(400)).max(5),
+  askFor: z.number().min(0).max(100_000_000),
+  scripts: z.array(z.object({ situation: z.string().min(1).max(200), say: z.string().min(1).max(600) })).max(5),
+});
+
+export const negotiationScoreSchema = z.object({
+  score,
+  outcome: z.string().min(1).max(400),
+  didWell: z.array(z.string().min(1).max(300)).max(4),
+  toImprove: z.array(z.string().min(1).max(300)).max(4),
+  betterLine: z.string().min(1).max(600),
+});
+
+export const dayPackSchema = z.object({
+  elevatorPitch: z.string().min(1).max(800),
+  topStories: z.array(z.object({ prompt: z.string().min(1).max(200), points: z.array(z.string().min(1).max(200)).max(4) })).max(4),
+  companyFacts: z.array(z.string().min(1).max(300)).max(6),
+  questionsToAsk: z.array(z.string().min(1).max(300)).max(5),
+  watchOuts: z.array(z.string().min(1).max(300)).max(5),
+  whatToBring: z.array(z.string().min(1).max(200)).max(8),
 });

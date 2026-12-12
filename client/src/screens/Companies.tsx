@@ -1,6 +1,66 @@
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../lib/api";
-import type { Role } from "../types";
+import { planChanged } from "../lib/plan";
+import type { PlanId, Role } from "../types";
+
+/** Admin only: give a signed-in user a plan for testing, without a payment. */
+function SetPlan() {
+  const [who, setWho] = useState("");
+  const [plan, setPlan] = useState<PlanId>("pro");
+  const [days, setDays] = useState("30");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="card">
+      <h2>Set a user's plan (testing)</h2>
+      <p className="hint">The person must have signed in once. The plan lasts the days you choose and doesn't renew. No payment is taken.</p>
+      <div className="grid3">
+        <label className="field">
+          <span>Email or user id</span>
+          <input value={who} maxLength={200} onChange={(e) => setWho(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Plan</span>
+          <select value={plan} onChange={(e) => setPlan(e.target.value as PlanId)}>
+            <option value="free">Free</option>
+            <option value="starter">Starter</option>
+            <option value="pro">Pro</option>
+            <option value="max">Max</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Days</span>
+          <input inputMode="numeric" value={days} maxLength={3} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} />
+        </label>
+      </div>
+      {err && <p className="error">{err}</p>}
+      {msg && <p className="ok">{msg}</p>}
+      <button
+        className="btn"
+        disabled={busy || !who.trim()}
+        onClick={async () => {
+          setBusy(true);
+          setErr(null);
+          setMsg(null);
+          try {
+            const id = who.trim();
+            const n = Math.max(1, Math.min(366, Number(days) || 30));
+            await api("/admin/plan", { body: { ...(id.includes("@") ? { email: id } : { uid: id }), plan, days: n } });
+            setMsg(plan === "free" ? `${id} is back on Free.` : `${id} is on ${plan} for ${n} days.`);
+            planChanged();
+          } catch (e) {
+            setErr((e as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Set plan
+      </button>
+    </section>
+  );
+}
 
 const EMPTY_Q = { text: "", mustAsk: false };
 
@@ -187,6 +247,7 @@ export function Companies({ onBack }: { onBack: () => void }) {
           </button>
         </div>
       </section>
+      <SetPlan />
     </main>
   );
 }

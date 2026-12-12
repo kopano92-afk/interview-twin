@@ -7,6 +7,7 @@ import { geminiUnavailable } from "../backup.js";
 import { DATA_RULE, fenced } from "../prompts.js";
 import { getSession, SessionError } from "../sessions.js";
 import { limits } from "../limits.js";
+import { withUsage } from "../entitlements.js";
 import { distanceM, geocode, type GeoPoint } from "../geo.js";
 
 export const locationRouter = Router();
@@ -112,7 +113,8 @@ locationRouter.post("/location-safety", limits.location, json({ limit: "10kb" })
     res.json(s.locationSafety);
     return;
   }
-
+  // Each new location safety check uses one of the plan's safety checks; it is given back if it fails.
+  await withUsage(user.uid, ["safetyChecks"], async () => {
   // 1. Where is the job? Read from the ad (works on the backup AI too).
   const loc = await generateValidated({
     schema: locationFromAdSchema,
@@ -222,4 +224,5 @@ locationRouter.post("/location-safety", limits.location, json({ limit: "10kb" })
   };
   s.locationSafety = result;
   res.json(result);
+  });
 });

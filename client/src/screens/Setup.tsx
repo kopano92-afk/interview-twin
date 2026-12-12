@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { LIMITS, type RoleSummary, type SessionInfo } from "../types";
+import { has, useMe } from "../lib/plan";
+import { INDUSTRIES, LIMITS, STYLES, type Industry, type PanelStyle, type RoleSummary, type SessionInfo } from "../types";
 
 export function Setup({
   onReady,
@@ -13,6 +14,14 @@ export function Setup({
   const [roles, setRoles] = useState<RoleSummary[] | null>(null);
   const [roleId, setRoleId] = useState<string>("");
   const [research, setResearch] = useState(true);
+  const [mode, setMode] = useState<"auto" | "live" | "standard">("auto");
+  const [style, setStyle] = useState<PanelStyle>("standard");
+  const [industry, setIndustry] = useState<Industry>("general");
+  const { me } = useMe();
+  const canResearch = has(me, "research");
+  const canStyle = has(me, "panelStyles");
+  const liveLeft = me ? me.remaining.liveInterviews : 0;
+  const interviewsLeft = me ? me.remaining.interviews : null;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,19 +51,23 @@ export function Setup({
 
   const start = async () => {
     setError(null);
+    const doResearch = research && canResearch;
     setBusy(
       source === "ad"
-        ? "Checking the ad for scams and researching the company…"
-        : research
+        ? doResearch
+          ? "Checking the ad for scams and researching the company…"
+          : "Checking the ad for scams…"
+        : doResearch
           ? "Researching the company and briefing the panel…"
           : "Briefing the panel…",
     );
     try {
+      const extras = { research: doResearch, mode, style: canStyle ? style : "standard", industry: canStyle ? industry : "general" };
       const info = await api<SessionInfo>("/sessions", {
         body:
           source === "ad"
-            ? { jobAd: jobAd.trim(), cv: cv.trim(), research }
-            : { roleId, cv: cv.trim(), research },
+            ? { jobAd: jobAd.trim(), cv: cv.trim(), ...extras }
+            : { roleId, cv: cv.trim(), ...extras },
       });
       onReady(info, cv.trim());
     } catch (err) {
@@ -74,6 +87,22 @@ export function Setup({
           questions.
         </p>
       </div>
+
+      {me && (
+        <div className={`plan-strip ${interviewsLeft === 0 ? "empty" : ""}`}>
+          <span className={`plan-badge ${me.plan}`}>{me.planName}</span>
+          <span>
+            {interviewsLeft === 0
+              ? "No practice interviews left this month."
+              : me.plan === "free"
+                ? `Free practice: ${me.interviewMinutes} minutes with the panel.`
+                : `${interviewsLeft} interview${interviewsLeft === 1 ? "" : "s"} left this month, up to ${me.interviewMinutes} minutes each.`}
+          </span>
+          <a href="#/pricing" className="link">
+            {me.plan === "max" ? "Plans" : "Get more"}
+          </a>
+        </div>
+      )}
 
       <div className="grid2 setup-grid">
         <section className="card">
@@ -178,26 +207,69 @@ export function Setup({
         </section>
       </div>
 
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={research}
-          onChange={(e) => setResearch(e.target.checked)}
-        />
-        Research the company with Google Search so the panel asks about it
-      </label>
+      <section className="card options">
+        <h2>How the panel runs</h2>
+        <div className="grid3">
+          <label className="field">
+            <span>Voice</span>
+            <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+              <option value="auto">{liveLeft > 0 ? "Live, if I have a Live interview left" : "Standard"}</option>
+              <option value="live" disabled={liveLeft === 0}>
+                Live conversation{liveLeft === 0 ? " (none left)" : ` (${liveLeft} left)`}
+              </option>
+              <option value="standard">Standard: the panel speaks, then you answer</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Panel style {!canStyle && <em className="lock">Pro</em>}</span>
+            <select value={canStyle ? style : "standard"} disabled={!canStyle} onChange={(e) => setStyle(e.target.value as PanelStyle)}>
+              {STYLES.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+            <small className="hint">{STYLES.find((x) => x.id === (canStyle ? style : "standard"))?.hint}</small>
+          </label>
+          <label className="field">
+            <span>Industry panel {!canStyle && <em className="lock">Pro</em>}</span>
+            <select value={canStyle ? industry : "general"} disabled={!canStyle} onChange={(e) => setIndustry(e.target.value as Industry)}>
+              {INDUSTRIES.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label className={`check ${canResearch ? "" : "locked"}`}>
+          <input
+            type="checkbox"
+            checked={research && canResearch}
+            disabled={!canResearch}
+            onChange={(e) => setResearch(e.target.checked)}
+          />
+          Research the company with Google Search so the panel asks about it
+          {!canResearch && <em className="lock">Starter</em>}
+        </label>
+        {!canStyle && (
+          <p className="hint">
+            Friendly, tough and stress panels, and panels for your industry, come with Pro. <a href="#/pricing">See plans</a>
+          </p>
+        )}
+      </section>
 
       {error && <p className="error">{error}</p>}
       <button
         className="btn primary big"
-        disabled={!canStart || !!busy}
+        disabled={!canStart || !!busy || interviewsLeft === 0}
         onClick={() => void start()}
       >
         {busy ?? "Brief the panel"}
       </button>
       <p className="hint center">
         Your CV and answers are kept in memory for this session only. Video and
-        audio are never stored.
+        audio are never stored. Paid plans keep your scores and the stories you save, until you delete them.
       </p>
     </main>
   );

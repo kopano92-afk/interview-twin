@@ -23,6 +23,8 @@ export interface CompanyBrief {
   culture: string;
   challenges: string[];
   homeworkQuestions: string[];
+  questionsToAsk?: string[];
+  whatTheyLookFor?: string[];
   sources: { title: string; uri: string }[];
   searchedAt: string;
   webChecked: boolean;
@@ -36,6 +38,51 @@ export interface SessionInfo {
   scamCheckFailed: boolean;
   role: { id: string; title: string; company: string; mustAskCount: number } | null;
   maxSessionMinutes: number;
+  researchSkipped?: string | null;
+  transport: "live" | "standard";
+  plan: PlanId;
+  taster: boolean;
+  style: PanelStyle;
+  industry: Industry;
+  features: Feature[];
+}
+
+export type PlanId = "free" | "starter" | "pro" | "max";
+export type Feature =
+  | "research" | "deepDive" | "fullReport" | "betterAnswers" | "retakeAny" | "progress" | "predictor" | "thankYou"
+  | "deliveryStats" | "bodyLanguage" | "panelStyles" | "answerBank" | "salaryCoach" | "dayPack" | "coverLetter" | "cvFixer";
+export type Counter =
+  | "interviews" | "liveInterviews" | "retakes" | "cvFixes" | "coverLetters" | "starDrafts" | "dayPacks" | "checkins"
+  | "salaryLookups" | "negotiations" | "safetyChecks";
+export type PanelStyle = "friendly" | "standard" | "tough" | "stress";
+export type Industry = "general" | "tech" | "finance" | "retail" | "government" | "healthcare" | "hospitality" | "callcentre" | "engineering" | "graduate";
+
+export const STYLES: { id: PanelStyle; label: string; hint: string }[] = [
+  { id: "friendly", label: "Friendly", hint: "Warm and patient. Good for a first go." },
+  { id: "standard", label: "Standard", hint: "Professional and fair, like most panels." },
+  { id: "tough", label: "Tough", hint: "Pushes back on vague answers and asks for numbers." },
+  { id: "stress", label: "Stress", hint: "Fast questions and challenges, to practise staying calm." },
+];
+export const INDUSTRIES: { id: Industry; label: string }[] = [
+  { id: "general", label: "General" },
+  { id: "tech", label: "Tech" },
+  { id: "finance", label: "Finance and banking" },
+  { id: "retail", label: "Retail" },
+  { id: "government", label: "Public service" },
+  { id: "healthcare", label: "Healthcare" },
+  { id: "hospitality", label: "Hospitality" },
+  { id: "callcentre", label: "Contact centre" },
+  { id: "engineering", label: "Engineering and trades" },
+  { id: "graduate", label: "Graduate, internship or learnership" },
+];
+
+export interface AnswerReview {
+  panelist: PanelistId;
+  question: string;
+  answerQuote: string;
+  score: number;
+  note: string;
+  better: string | null;
 }
 
 export interface Report {
@@ -45,7 +92,30 @@ export interface Report {
   summary: string;
   strengths: string[];
   improvements: string[];
-  weakest: { panelist: PanelistId; question: string; answerQuote: string; whyWeak: string; betterAnswer: string };
+  /** Null on the free plan's score-only report. */
+  weakest: { panelist: PanelistId; question: string; answerQuote: string; whyWeak: string; betterAnswer: string } | null;
+  answers: AnswerReview[];
+  bodyLanguage: { frame: number; note: string; t?: number | null }[];
+}
+
+export interface DeliveryStats {
+  answers: number;
+  words: number;
+  fillers: number;
+  fillersPerMinute: number;
+  wordsPerMinute: number | null;
+  longestAnswerSeconds: number | null;
+  topFillers: { word: string; count: number }[];
+  moments: { t: number; word: string; context: string }[];
+  tips: string[];
+}
+
+export interface ReportResponse {
+  report: Report;
+  transcript: TranscriptTurn[];
+  limited: boolean;
+  delivery: DeliveryStats | null;
+  tier: { plan: PlanId; features: Feature[]; taster: boolean };
 }
 
 export interface RetakeScore {
@@ -56,6 +126,7 @@ export interface RetakeScore {
   improved: string[];
   stillToWork: string[];
   newAnswer: string;
+  question?: string;
 }
 
 export interface CvFix {
@@ -143,3 +214,6 @@ export type LocationSafety =
       trapAtAddress?: boolean;
       checkedAt?: string;
     };
+
+/** Formats seconds as m:ss. */
+export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;

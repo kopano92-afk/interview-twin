@@ -1,17 +1,31 @@
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import { api } from "./lib/api";
+import { UPGRADE_EVENT, api } from "./lib/api";
 import { logOut, watchUser } from "./lib/firebase";
+import { planChanged, useMe } from "./lib/plan";
 import { SignIn } from "./screens/SignIn";
 import { Setup } from "./screens/Setup";
 import { Brief } from "./screens/Brief";
 import { Permissions } from "./screens/Permissions";
 import { InterviewRoom } from "./screens/InterviewRoom";
-import { ReportView } from "./screens/ReportView";
+import { ReportView, type ReportTool } from "./screens/ReportView";
 import { CvFixer } from "./screens/CvFixer";
 import { Companies } from "./screens/Companies";
+import { BillingReturn, Pricing } from "./screens/Pricing";
+import { Account } from "./screens/Account";
+import { CoverLetter, DayPack, SalaryCoach, type NegotiationScore, type SalaryResult } from "./screens/Tools";
 import { Steps } from "./components/Steps";
-import type { Report, RetakeScore, SessionInfo, TranscriptTurn } from "./types";
+import type { ReportResponse, RetakeScore, SessionInfo } from "./types";
+
+/** Everything that exists once an interview has a report. */
+interface Done {
+  info: SessionInfo;
+  stream: MediaStream;
+  data: ReportResponse;
+  retake: RetakeScore | null;
+  salary: SalaryResult | null;
+  negotiation: NegotiationScore | null;
+}
 
 type Stage =
   | { name: "setup" }
@@ -19,9 +33,11 @@ type Stage =
   | { name: "permissions"; info: SessionInfo }
   | { name: "interview"; info: SessionInfo; stream: MediaStream }
   | { name: "scoring"; info: SessionInfo; stream: MediaStream; label: string }
-  | { name: "report"; info: SessionInfo; stream: MediaStream; report: Report; retake: RetakeScore | null }
-  | { name: "retake"; info: SessionInfo; stream: MediaStream; report: Report }
-  | { name: "cv"; info: SessionInfo; stream: MediaStream; report: Report; retake: RetakeScore | null };
+  | { name: "report"; done: Done }
+  | { name: "retake"; done: Done; answerIndex?: number }
+  | { name: "negotiation"; done: Done }
+  | { name: "cv"; done: Done }
+  | { name: "tool"; done: Done; tool: ReportTool };
 
 const useHashRoute = () => {
   const [hash, setHash] = useState(location.hash);
@@ -33,33 +49,23 @@ const useHashRoute = () => {
   return hash;
 };
 
-export function App() {
-  const [user, setUser] = useState<User | null | undefined>(undefined);
-  const [stage, setStage] = useState<Stage>({ name: "setup" });
-  const [error, setError] = useState<string | null>(null);
-  const hash = useHashRoute();
-
-  useEffect(() => watchUser(setUser), []);
-
-  const stopStream = (s?: MediaStream) => s?.getTracks().forEach((t) => t.stop());
-  const restart = () => {
-    if ("stream" in stage) stopStream(stage.stream);
-    if ("info" in stage) void api(`/sessions/${encodeURIComponent(stage.info.sessionId)}`, { method: "DELETE" }).catch(() => {});
-    setError(null);
-    setStage({ name: "setup" });
-  };
-
-  if (user === undefined) return <main className="screen narrow center"><div className="spinner" /></main>;
-  if (!user) return <SignIn />;
-
-  const header = (
+function TopBar({ hash }: { hash: string }) {
+  const { me } = useMe();
+  const route = hash.split("?")[0];
+  return (
     <header className="topbar">
       <a href="#" className="logo" onClick={(e) => { e.preventDefault(); location.hash = ""; }}>
         Interview<span>Twin</span>
       </a>
       <nav>
-        <a href="#/companies" className={hash === "#/companies" ? "on" : ""}>
+        <a href="#/pricing" className={route === "#/pricing" ? "on" : ""}>
+          Plans
+        </a>
+        <a href="#/companies" className={route === "#/companies" ? "on" : ""}>
           For companies
+        </a>
+        <a href="#/account" className={`plan-link ${route === "#/account" ? "on" : ""}`} title="My plan and progress">
+          {me ? <span className={`plan-badge ${me.plan}`}>{me.planName}</span> : "My plan"}
         </a>
         <button className="link" onClick={() => void logOut()}>
           Sign out
@@ -67,15 +73,76 @@ export function App() {
       </nav>
     </header>
   );
+}
 
-  if (hash === "#/companies") {
+export function App() {
+  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [stage, setStage] = useState<Stage>({ name: "setup" });
+  const [error, setError] = useState<string | null>(null);
+  const [upgrade, setUpgrade] = useState<string | null>(null);
+  const hash = useHashRoute();
+  const route = hash.split("?")[0];
+
+  useEffect(() => watchUser(setUser), []);
+  useEffect(() => {
+    const on = (e: Event) => setUpgrade((e as CustomEvent<string>).detail || "That's not part of your plan.");
+    window.addEventListener(UPGRADE_EVENT, on);
+    return () => window.removeEventListener(UPGRADE_EVENT, on);
+  }, []);
+  useEffect(() => {
+    if (route === "#/pricing") setUpgrade(null);
+  }, [route]);
+
+  const streamOf = (s: Stage) => ("done" in s ? s.done.stream : "stream" in s ? s.stream : undefined);
+  const infoOf = (s: Stage) => ("done" in s ? s.done.info : "info" in s ? s.info : undefined);
+  const restart = () => {
+    streamOf(stage)?.getTracks().forEach((t) => t.stop());
+    const info = infoOf(stage);
+    if (info) void api(`/sessions/${encodeURIComponent(info.sessionId)}`, { method: "DELETE" }).catch(() => {});
+    setError(null);
+    setStage({ name: "setup" });
+    planChanged();
+  };
+
+  if (user === undefined) return <main className="screen narrow center"><div className="spinner" /></main>;
+  if (!user) return <SignIn />;
+
+  const upgradeBanner = upgrade && (
+    <div className="banner upgrade" role="status">
+      <span>{upgrade}</span>
+      <span className="row">
+        <a className="btn primary small" href="#/pricing">
+          See plans
+        </a>
+        <button className="link" onClick={() => setUpgrade(null)}>
+          Dismiss
+        </button>
+      </span>
+    </div>
+  );
+
+  // Pages reached from the top bar sit on top of the interview flow, which carries on when you come back.
+  const page =
+    route === "#/companies" ? (
+      <Companies onBack={() => (location.hash = "")} />
+    ) : route === "#/pricing" ? (
+      <Pricing cancelled={/[?&]cancelled=1/.test(hash)} />
+    ) : route === "#/billing/return" ? (
+      <BillingReturn />
+    ) : route === "#/account" ? (
+      <Account />
+    ) : null;
+  if (page) {
     return (
       <>
-        {header}
-        <Companies onBack={() => (location.hash = "")} />
+        <TopBar hash={hash} />
+        {upgradeBanner}
+        {page}
       </>
     );
   }
+
+  const toReport = (done: Done) => setStage({ name: "report", done });
 
   let body: React.ReactNode;
   switch (stage.name) {
@@ -95,19 +162,21 @@ export function App() {
           mode="interview"
           stream={stage.stream}
           maxMinutes={stage.info.maxSessionMinutes}
+          transport={stage.info.transport}
           onCancel={restart}
-          onFinished={async ({ transcript, frames }) => {
+          onFinished={async ({ transcript, frames, frameTimes }) => {
             const { info, stream } = stage;
             setStage({ name: "scoring", info, stream, label: "Scoring your interview…" });
             try {
-              const r = await api<{ report: Report; transcript: TranscriptTurn[] }>("/report", {
-                body: { sessionId: info.sessionId, transcript, frames },
+              const data = await api<ReportResponse>("/report", {
+                body: { sessionId: info.sessionId, transcript, frames, frameTimes },
               });
-              setStage({ name: "report", info, stream, report: r.report, retake: null });
+              planChanged();
+              toReport({ info, stream, data, retake: null, salary: null, negotiation: null });
             } catch (err) {
               setError((err as Error).message);
               setStage({ name: "setup" });
-              stopStream(stream);
+              stream.getTracks().forEach((t) => t.stop());
             }
           }}
         />
@@ -121,58 +190,118 @@ export function App() {
         </main>
       );
       break;
-    case "report":
+    case "report": {
+      const { done } = stage;
       body = (
         <ReportView
-          report={stage.report}
-          retake={stage.retake}
-          onRetake={() => setStage({ name: "retake", info: stage.info, stream: stage.stream, report: stage.report })}
-          onCv={() => setStage({ name: "cv", info: stage.info, stream: stage.stream, report: stage.report, retake: stage.retake })}
+          data={done.data}
+          sessionId={done.info.sessionId}
+          retake={done.retake}
+          onRetake={(answerIndex) => setStage({ name: "retake", done, answerIndex })}
+          onCv={() => setStage({ name: "cv", done })}
+          onTool={(tool) => setStage({ name: "tool", done, tool })}
           onNew={restart}
         />
       );
       break;
-    case "retake":
+    }
+    case "retake": {
+      const { done, answerIndex } = stage;
+      const target = answerIndex !== undefined ? done.data.report.answers[answerIndex] : done.data.report.weakest;
       body = (
         <InterviewRoom
-          sessionId={stage.info.sessionId}
+          sessionId={done.info.sessionId}
           mode="retake"
-          stream={stage.stream}
+          stream={done.stream}
           maxMinutes={2}
-          focus={stage.report.weakest.panelist}
-          onCancel={() => setStage({ name: "report", info: stage.info, stream: stage.stream, report: stage.report, retake: null })}
+          transport={done.info.transport}
+          focus={target?.panelist}
+          answerIndex={answerIndex}
+          onCancel={() => toReport(done)}
           onFinished={async ({ transcript }) => {
-            const { info, stream, report } = stage;
-            setStage({ name: "scoring", info, stream, label: "Comparing your retake…" });
+            setStage({ name: "scoring", info: done.info, stream: done.stream, label: "Comparing your retake…" });
             try {
-              const r = await api<RetakeScore>("/retake/score", { body: { sessionId: info.sessionId, transcript } });
-              setStage({ name: "report", info, stream, report, retake: r });
+              const r = await api<RetakeScore>("/retake/score", { body: { sessionId: done.info.sessionId, transcript } });
+              toReport({ ...done, retake: r });
             } catch (err) {
               setError((err as Error).message);
-              setStage({ name: "report", info, stream, report, retake: null });
+              toReport(done);
+            } finally {
+              planChanged();
             }
           }}
         />
       );
       break;
-    case "cv":
+    }
+    case "negotiation": {
+      const { done } = stage;
+      const back = (next: Done) => setStage({ name: "tool", done: next, tool: "salary" });
       body = (
-        <CvFixer
-          sessionId={stage.info.sessionId}
-          onBack={() => setStage({ name: "report", info: stage.info, stream: stage.stream, report: stage.report, retake: stage.retake })}
+        <InterviewRoom
+          sessionId={done.info.sessionId}
+          mode="negotiation"
+          stream={done.stream}
+          maxMinutes={5}
+          transport={done.info.transport}
+          onCancel={() => back(done)}
+          onFinished={async ({ transcript }) => {
+            setStage({ name: "scoring", info: done.info, stream: done.stream, label: "Scoring your negotiation…" });
+            try {
+              const r = await api<NegotiationScore>("/negotiation/score", { body: { sessionId: done.info.sessionId, transcript } });
+              back({ ...done, negotiation: r });
+            } catch (err) {
+              setError((err as Error).message);
+              back(done);
+            } finally {
+              planChanged();
+            }
+          }}
         />
       );
       break;
+    }
+    case "cv":
+      body = <CvFixer sessionId={stage.done.info.sessionId} onBack={() => toReport(stage.done)} />;
+      break;
+    case "tool": {
+      const { done, tool } = stage;
+      const back = () => {
+        planChanged();
+        toReport(done);
+      };
+      body =
+        tool === "cover" ? (
+          <CoverLetter sessionId={done.info.sessionId} onBack={back} />
+        ) : tool === "daypack" ? (
+          <DayPack sessionId={done.info.sessionId} onBack={back} />
+        ) : (
+          <SalaryCoach
+            sessionId={done.info.sessionId}
+            salary={done.salary}
+            onSalary={(salary) => {
+              planChanged();
+              setStage({ name: "tool", tool, done: { ...done, salary } });
+            }}
+            negotiation={done.negotiation}
+            onNegotiate={() => setStage({ name: "negotiation", done })}
+            onBack={back}
+          />
+        );
+      break;
+    }
   }
 
+  const inRoom = stage.name === "interview" || stage.name === "retake" || stage.name === "negotiation";
   return (
     <>
-      {stage.name !== "interview" && stage.name !== "retake" && (
+      {!inRoom && (
         <>
-          {header}
+          <TopBar hash={hash} />
           <Steps stage={stage.name} />
         </>
       )}
+      {upgradeBanner}
       {error && (
         <div className="banner" role="alert">
           {error}

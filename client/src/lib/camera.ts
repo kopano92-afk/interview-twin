@@ -15,23 +15,29 @@ export function captureFrame(video: HTMLVideoElement, maxWidth: number, quality:
   return comma > 0 ? url.slice(comma + 1) : null;
 }
 
-/** Keeps an evenly spread sample of at most `max` frames over a session of unknown length. */
+/**
+ * Keeps an evenly spread sample of at most `max` frames over a session of unknown length,
+ * with the second each frame was taken (so the report can say when a body language moment happened).
+ */
 export class FrameReservoir {
-  private frames: string[] = [];
+  private frames: { frame: string; t: number }[] = [];
   private every = 1;
   private seen = 0;
   constructor(private max = 12) {}
-  offer(frame: string) {
+  offer(frame: string, t = 0) {
     this.seen++;
     if (this.seen % this.every !== 0) return;
-    this.frames.push(frame);
+    this.frames.push({ frame, t: Math.max(0, Math.round(t)) });
     if (this.frames.length > this.max) {
       this.frames = this.frames.filter((_, i) => i % 2 === 0);
       this.every *= 2;
     }
   }
   get all() {
-    return [...this.frames];
+    return this.frames.map((f) => f.frame);
+  }
+  get times() {
+    return this.frames.map((f) => f.t);
   }
   clear() {
     this.frames = [];

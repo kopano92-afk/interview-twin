@@ -61,6 +61,30 @@ const schema = z.object({
     .string()
     .default("false")
     .transform((v) => v.trim().toLowerCase() === "true"),
+  // Where plans and usage live. "firestore" (default) uses the Firebase service account above.
+  // "memory" keeps everything in this process only: for local tests, never for real users.
+  DATA_STORE: z.enum(["firestore", "memory"]).default("firestore"),
+  // Gemini Live: frames per second of camera video sent to the model. 0 (default) sends none,
+  // which keeps Live cost to audio only. The report still looks at up to 12 sampled frames.
+  LIVE_VIDEO_FPS: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().min(0).max(1).default(0)),
+  // PayFast (South Africa). Leave empty to switch payments off; the pricing page then says so.
+  PAYFAST_MERCHANT_ID: z.string().trim().regex(/^\d*$/, "PAYFAST_MERCHANT_ID is the number on your PayFast dashboard.").default(""),
+  PAYFAST_MERCHANT_KEY: z.string().trim().default(""),
+  PAYFAST_PASSPHRASE: z.string().trim().default(""),
+  PAYFAST_SANDBOX: z
+    .string()
+    .default("true")
+    .transform((v) => v.trim().toLowerCase() !== "false"),
+  PAYFAST_VERIFY_SOURCE_IP: z
+    .string()
+    .default("true")
+    .transform((v) => v.trim().toLowerCase() !== "false"),
+  // Public addresses PayFast sends people back to and posts notifications to. Must be https in production.
+  PUBLIC_APP_URL: z.string().url("PUBLIC_APP_URL must be a URL like https://interviewtwin.co.za").optional().or(z.literal("")).default(""),
+  PUBLIC_API_URL: z.string().url("PUBLIC_API_URL must be a URL like https://api.interviewtwin.co.za").optional().or(z.literal("")).default(""),
+  // Safety check-in alerts by email (Resend). Without these the app offers a WhatsApp message instead.
+  RESEND_API_KEY: z.string().trim().default(""),
+  ALERT_FROM_EMAIL: z.string().trim().default(""),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -77,6 +101,8 @@ export const env = {
   ...parsed.data,
   // Service account keys pasted into .env usually carry literal "\n" sequences.
   FIREBASE_PRIVATE_KEY: parsed.data.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
+  PUBLIC_APP_URL: parsed.data.PUBLIC_APP_URL ?? "",
+  PUBLIC_API_URL: parsed.data.PUBLIC_API_URL ?? "",
   ALLOWED_ORIGINS: parsed.data.ALLOWED_ORIGIN.split(",")
     .map((s) => s.trim())
     .filter(Boolean),
