@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon";
 import { useState } from "react";
 import { unlockAudio } from "../lib/audio";
 import { requestCameraAndMic } from "../lib/camera";
@@ -26,19 +27,40 @@ export function Permissions({ onGranted }: { onGranted: (stream: MediaStream) =>
   };
   return (
     <main className="screen narrow">
-      <h1 className="title">Before we start</h1>
+      <header className="page-head">
+        <p className="eyebrow">One last thing</p>
+        <h1 className="title">Before we start</h1>
+        <p className="lead">The panel needs to hear and see you, the same as a video interview.</p>
+      </header>
       <ul className="perm-list">
         <li>
-          <strong>Microphone</strong> so the panel can hear your answers live.
+          <Icon name="mic" />
+          <span>
+            <strong>Microphone</strong>
+            So the panel can hear your answers as you give them.
+          </span>
         </li>
         <li>
-          <strong>Camera</strong> so the panel can see you, like a video interview, and so your report can score eye contact.
+          <Icon name="camera" />
+          <span>
+            <strong>Camera</strong>
+            So the panel can see you, and so your report can score eye contact.
+          </span>
         </li>
         <li>
-          <strong>Nothing is recorded or stored.</strong> Audio and video stream to Google Gemini for the live interview and a few frames are used for the
-          eye contact score, then dropped.
+          <Icon name="shield" />
+          <span>
+            <strong>Nothing is recorded or stored</strong>
+            Audio and video stream to Google Gemini for the live interview, and a few frames are used for the eye contact score, then dropped.
+          </span>
         </li>
-        <li>Use headphones if you can. Look at the screen and answer as you would in a real interview: about 10 minutes, 8 to 10 questions.</li>
+        <li>
+          <Icon name="headphones" />
+          <span>
+            <strong>Headphones help</strong>
+            Look at the screen and answer as you would in a real interview: about 10 minutes, 8 to 10 questions.
+          </span>
+        </li>
       </ul>
       {error && <p className="error">{error}</p>}
       <button className="btn primary big" disabled={busy} onClick={() => void allow()}>

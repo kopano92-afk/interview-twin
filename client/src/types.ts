@@ -8,9 +8,10 @@ export interface TranscriptTurn {
 }
 
 export const PANEL: Record<PanelistId, { name: string; role: string; color: string }> = {
-  thandi: { name: "Thandi", role: "HR", color: "#ff7ab6" },
-  sipho: { name: "Sipho", role: "Tech Lead", color: "#4fd1ff" },
-  ceo: { name: "The CEO", role: "CEO", color: "#ffb020" },
+  // Clay, teal and brass: readable on the paper theme and in the dark interview room.
+  thandi: { name: "Thandi", role: "HR", color: "#b5523b" },
+  sipho: { name: "Sipho", role: "Tech Lead", color: "#2f6f73" },
+  ceo: { name: "The CEO", role: "CEO", color: "#8a6520" },
 };
 
 export interface CompanyBrief {

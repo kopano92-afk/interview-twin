@@ -1,3 +1,4 @@
+import { Loader } from "../components/Loader";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { cvToPlainText } from "../lib/cvText";
@@ -42,12 +43,7 @@ export function CvFixer({ sessionId, onBack }: { sessionId: string; onBack: () =
       </main>
     );
   if (!data)
-    return (
-      <main className="screen narrow center">
-        <div className="spinner" />
-        <p className="lead">Tailoring your CV to this job, using only what you wrote and said…</p>
-      </main>
-    );
+    return <Loader label="Tailoring your CV to this job" hint="Using only what you wrote in your CV and said in the interview." />;
 
   const { cv, warnings, originalCv } = data;
   return (

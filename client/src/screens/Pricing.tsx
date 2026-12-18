@@ -47,11 +47,11 @@ export function Pricing({ cancelled }: { cancelled: boolean }) {
 
   return (
     <main className="screen wide">
-      <div>
+      <header className="page-head">
         <p className="eyebrow">Plans</p>
         <h1 className="title">Practise until you're ready</h1>
         <p className="lead">Prices in rand, VAT included. Cancel any time and keep your plan until the end of the month you paid for.</p>
-      </div>
+      </header>
       {cancelled && <p className="warn">Payment cancelled. Nothing was charged.</p>}
       {error && <p className="error">{error}</p>}
       {data && !data.paymentsEnabled && (
@@ -66,7 +66,7 @@ export function Pricing({ cancelled }: { cancelled: boolean }) {
               const featured = p.id === "pro";
               return (
                 <article key={p.id} className={`plan-card ${featured ? "featured" : ""} ${current ? "current" : ""}`}>
-                  {featured && <span className="ribbon">Most popular</span>}
+                  {featured && <span className="ribbon">Our pick</span>}
                   <h2>{p.name}</h2>
                   <p className="price">
                     {p.priceZar === 0 ? "R0" : rand(p.priceZar)}

@@ -19,6 +19,8 @@ Also included:
 
 Built with React + Vite + TypeScript, Node + Express + TypeScript, Firebase Authentication and Google Gemini (`@google/genai`) only.
 
+I built Interview Twin with the help of AI coding assistants. I direct the work, review every change and am responsible for the code.
+
 ---
 
 ## 1. What you need

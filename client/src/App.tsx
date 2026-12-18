@@ -15,6 +15,8 @@ import { BillingReturn, Pricing } from "./screens/Pricing";
 import { Account } from "./screens/Account";
 import { CoverLetter, DayPack, SalaryCoach, type NegotiationScore, type SalaryResult } from "./screens/Tools";
 import { Steps } from "./components/Steps";
+import { Wordmark } from "./components/Logo";
+import { Loader } from "./components/Loader";
 import type { ReportResponse, RetakeScore, SessionInfo } from "./types";
 
 /** Everything that exists once an interview has a report. */
@@ -54,14 +56,14 @@ function TopBar({ hash }: { hash: string }) {
   const route = hash.split("?")[0];
   return (
     <header className="topbar">
-      <a href="#" className="logo" onClick={(e) => { e.preventDefault(); location.hash = ""; }}>
-        Interview<span>Twin</span>
+      <a href="#" className="logo" aria-label="Interview Twin, start a new interview" onClick={(e) => { e.preventDefault(); location.hash = ""; }}>
+        <Wordmark />
       </a>
       <nav>
         <a href="#/pricing" className={route === "#/pricing" ? "on" : ""}>
           Plans
         </a>
-        <a href="#/companies" className={route === "#/companies" ? "on" : ""}>
+        <a href="#/companies" className={`hide-sm ${route === "#/companies" ? "on" : ""}`}>
           For companies
         </a>
         <a href="#/account" className={`plan-link ${route === "#/account" ? "on" : ""}`} title="My plan and progress">
@@ -104,7 +106,7 @@ export function App() {
     planChanged();
   };
 
-  if (user === undefined) return <main className="screen narrow center"><div className="spinner" /></main>;
+  if (user === undefined) return <Loader label="Opening your file" />;
   if (!user) return <SignIn />;
 
   const upgradeBanner = upgrade && (
@@ -184,10 +186,7 @@ export function App() {
       break;
     case "scoring":
       body = (
-        <main className="screen narrow center">
-          <div className="spinner" />
-          <p className="lead">{stage.label}</p>
-        </main>
+        <Loader label={stage.label} hint="Each panelist scores your answers against this job, then they compare notes." />
       );
       break;
     case "report": {

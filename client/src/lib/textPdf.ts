@@ -28,7 +28,7 @@ export function downloadTextPdf(filename: string, lines: PdfLine[]) {
       y += 2;
     } else if (l.kind === "heading") {
       y += 3;
-      write((l.text ?? "").toUpperCase(), 10.5, "bold", 0, "#b45309");
+      write((l.text ?? "").toUpperCase(), 10.5, "bold", 0, "#b4441f");
       y += 1;
     } else if (l.kind === "bullet") write(`•  ${l.text ?? ""}`, 10.5, "normal", 2);
     else write(l.text ?? "", 10.5, "normal");

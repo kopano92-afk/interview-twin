@@ -70,7 +70,7 @@ export function drawSafetyMap(
   if (osmGeocoder) map.attributionControl.addAttribution("Search © OpenStreetMap contributors");
 
   const counts = fenceCounts(reports);
-  const fenceColour = (i: number) => (counts[i]! === 0 ? "#34d399" : i === 0 ? "#fb7185" : "#ffb020");
+  const fenceColour = (i: number) => (counts[i]! === 0 ? "#5fb88a" : i === 0 ? "#e0603a" : "#e3a03a");
   const fences = FENCES.map((radius, i) =>
     L.circle([job.lat, job.lng], {
       radius,
@@ -86,7 +86,7 @@ export function drawSafetyMap(
   if (reports.length > 0) {
     const heat = (L as unknown as { heatLayer: (pts: [number, number, number][], o: object) => L.Layer }).heatLayer(
       reports.map((r) => [r.lat, r.lng, r.weight / 3]),
-      { radius: 35, blur: 25, maxZoom: 17, minOpacity: 0.35, gradient: { 0.3: "#ffb020", 0.65: "#fb7185", 1: "#e11d48" } },
+      { radius: 35, blur: 25, maxZoom: 17, minOpacity: 0.35, gradient: { 0.3: "#e3a03a", 0.65: "#e0603a", 1: "#c9302c" } },
     );
     heat.addTo(map);
     for (const r of reports) {
@@ -94,7 +94,7 @@ export function drawSafetyMap(
         radius: 9 + r.severity * 2,
         color: "#fff",
         weight: 2,
-        fillColor: r.severity >= 3 ? "#e11d48" : r.severity === 2 ? "#fb7185" : "#ffb020",
+        fillColor: r.severity >= 3 ? "#c9302c" : r.severity === 2 ? "#e0603a" : "#e3a03a",
         fillOpacity: 0.95,
       })
         .bindPopup(popup(r), { maxWidth: 260 })
@@ -102,7 +102,7 @@ export function drawSafetyMap(
     }
   }
 
-  const jobMarker = L.circleMarker([job.lat, job.lng], { radius: 10, color: "#0b0b10", weight: 3, fillColor: "#60a5fa", fillOpacity: 1 })
+  const jobMarker = L.circleMarker([job.lat, job.lng], { radius: 10, color: "#1c1915", weight: 3, fillColor: "#f6efe2", fillOpacity: 1 })
     .bindTooltip("Job location", { permanent: false, direction: "top" })
     .addTo(map);
 

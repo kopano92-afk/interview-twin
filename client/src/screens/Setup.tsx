@@ -79,14 +79,14 @@ export function Setup({
 
   return (
     <main className="screen mid">
-      <div>
-        <p className="eyebrow">Step 1</p>
+      <header className="page-head">
+        <p className="eyebrow">Before you go in</p>
         <h1 className="title">Set up your interview</h1>
         <p className="lead">
-          Give the panel the job and your CV. The more detail, the sharper their
-          questions.
+          Give the panel the job and your CV. The more detail you give them, the
+          sharper their questions get.
         </p>
-      </div>
+      </header>
 
       {me && (
         <div className={`plan-strip ${interviewsLeft === 0 ? "empty" : ""}`}>
@@ -106,7 +106,7 @@ export function Setup({
 
       <div className="grid2 setup-grid">
         <section className="card">
-          <h2>The job</h2>
+          <h2><span className="num">01</span>The job</h2>
           <div className="tabs" role="tablist">
             <button
               role="tab"
@@ -135,7 +135,7 @@ export function Setup({
                 maxLength={LIMITS.JOB_AD}
                 onChange={(e) => setJobAd(e.target.value)}
               />
-              <p className="hint">
+              <p className="count">
                 {jobAd.length.toLocaleString()} /{" "}
                 {LIMITS.JOB_AD.toLocaleString()}
               </p>
@@ -182,8 +182,8 @@ export function Setup({
         </section>
 
         <section className="card">
-          <div className="row between">
-            <h2>Your CV</h2>
+          <div className="card-head">
+            <h2><span className="num">02</span>Your CV</h2>
             <label className="btn small">
               Upload PDF
               <input
@@ -201,14 +201,14 @@ export function Setup({
             maxLength={LIMITS.CV}
             onChange={(e) => setCv(e.target.value)}
           />
-          <p className="hint">
+          <p className="count">
             {cv.length.toLocaleString()} / {LIMITS.CV.toLocaleString()}
           </p>
         </section>
       </div>
 
       <section className="card options">
-        <h2>How the panel runs</h2>
+        <h2><span className="num">03</span>How the panel runs</h2>
         <div className="grid3">
           <label className="field">
             <span>Voice</span>

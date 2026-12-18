@@ -69,7 +69,12 @@ function ScamBanner({ check }: { check: ScamCheck }) {
   return (
     <section className={`card scam ${check.risk}`} role={check.risk === "low" ? undefined : "alert"}>
       <p className="eyebrow">Job scam check</p>
-      <h2>{label}</h2>
+      <div className="verdict">
+        <h2>{label}</h2>
+        <span className="stamp" aria-hidden>
+          {check.risk === "low" ? "Checked" : check.risk === "medium" ? "Be careful" : "Warning"}
+        </span>
+      </div>
       <p>{check.summary}</p>
       {check.redFlags.length > 0 && (
         <>
@@ -145,14 +150,16 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
     );
   return (
     <main className="screen">
-      <p className="eyebrow">The panel's homework</p>
-      <h1 className="title">{b ? b.companyName : info.role ? info.role.company : "Ready when you are"}</h1>
-      {info.role && (
-        <p className="lead">
-          Role: <strong>{info.role.title}</strong>
-          {info.role.mustAskCount > 0 && ` · the organisation set ${info.role.mustAskCount} must-ask question${info.role.mustAskCount === 1 ? "" : "s"}`}
-        </p>
-      )}
+      <header className="page-head">
+        <p className="eyebrow">The panel's homework</p>
+        <h1 className="title">{b ? b.companyName : info.role ? info.role.company : "Ready when you are"}</h1>
+        {info.role && (
+          <p className="lead">
+            Role: <strong>{info.role.title}</strong>
+            {info.role.mustAskCount > 0 && `. The organisation set ${info.role.mustAskCount} must-ask question${info.role.mustAskCount === 1 ? "" : "s"}.`}
+          </p>
+        )}
+      </header>
       {scam && <ScamBanner check={scam} />}
       {info.scamCheckFailed && <p className="warn">The job scam check couldn't run this time.</p>}
       {info.researchError && <p className="warn">{info.researchError}</p>}
@@ -162,7 +169,7 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
         </p>
       )}
       <div className="session-meta">
-        <span className={`plan-badge ${info.plan}`}>{info.transport === "live" ? "Live voice" : "Standard voice"}</span>
+        <span className="pill">{info.transport === "live" ? "Live voice" : "Turn-by-turn voice"}</span>
         <span className="pill">{info.maxSessionMinutes} minutes</span>
         {info.style !== "standard" && <span className="pill">{STYLES.find((x) => x.id === info.style)?.label} panel</span>}
         {info.industry !== "general" && <span className="pill">{INDUSTRIES.find((x) => x.id === info.industry)?.label}</span>}

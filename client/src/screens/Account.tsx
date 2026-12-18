@@ -1,3 +1,4 @@
+import { Loader } from "../components/Loader";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../lib/api";
 import { has, planChanged, sastDate, useMe } from "../lib/plan";
@@ -189,7 +190,7 @@ export function Account() {
       });
   }, [me]);
 
-  if (!me) return <main className="screen narrow center"><div className="spinner" /></main>;
+  if (!me) return <Loader label="Opening your plan" />;
 
   const paid = me.plan !== "free";
   return (

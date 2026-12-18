@@ -327,12 +327,12 @@ export function ReportView({ data, sessionId, retake, onRetake, onCv, onTool, on
         </div>
       </section>
 
-      <section className="grid2">
-        <div className="card">
+      <section className="grid2 pros-cons">
+        <div className="card pros">
           <h3>What worked</h3>
           <ul>{report.strengths.map((s, i) => <li key={i}>{s}</li>)}</ul>
         </div>
-        <div className="card">
+        <div className="card cons">
           <h3>What to work on</h3>
           <ul>{report.improvements.map((s, i) => <li key={i}>{s}</li>)}</ul>
         </div>

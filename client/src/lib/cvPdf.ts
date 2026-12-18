@@ -19,7 +19,7 @@ function layout(doc: jsPDF, items: Block[], base: number, draw: boolean): number
       y += lh(size);
       if (draw) {
         // Fill-in notes are printed in orange so they can't be missed before sending the CV.
-        doc.setTextColor(/\[ADD:/.test(line) ? "#c2410c" : color);
+        doc.setTextColor(/\[ADD:/.test(line) ? "#87570c" : color);
         doc.text(line, x, y);
       }
     }
@@ -35,7 +35,7 @@ function layout(doc: jsPDF, items: Block[], base: number, draw: boolean): number
         break;
       case "heading":
         y += base * 0.45;
-        text(b.text.toUpperCase(), MARGIN, base * 1.05, "bold", width, "#b45309");
+        text(b.text.toUpperCase(), MARGIN, base * 1.05, "bold", width, "#b4441f");
         y += 1;
         if (draw) {
           doc.setDrawColor("#dddddd");
@@ -53,7 +53,7 @@ function layout(doc: jsPDF, items: Block[], base: number, draw: boolean): number
         doc.setFontSize(base * 0.9);
         y += lh(base);
         if (draw) {
-          doc.setTextColor(/\[ADD:/.test(b.right) ? "#c2410c" : "#555555");
+          doc.setTextColor(/\[ADD:/.test(b.right) ? "#87570c" : "#555555");
           doc.text(b.right, PAGE_W - MARGIN, y, { align: "right" });
         }
         y = Math.max(endY, y);

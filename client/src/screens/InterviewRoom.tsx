@@ -148,10 +148,12 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, transport: 
   return (
     <main className="room">
       <header className="room-top">
-        <span className={`badge ${transport}`}>{transport === "live" ? "● LIVE" : "STANDARD"}</span>
-        <span className="muted">{status}</span>
-        <span className="timer">
-          {mmss(elapsed)} / {mmss(limit)}
+        <span className={`badge ${transport}`} title={transport === "live" ? "Real-time voice" : "The panel takes turns"}>
+          {transport === "live" ? "Live" : "Turn by turn"}
+        </span>
+        <span className="status" role="status">{status}</span>
+        <span className="timer" aria-label={`${mmss(elapsed)} of ${mmss(limit)} used`}>
+          {mmss(elapsed)} <small>/ {mmss(limit)}</small>
         </span>
       </header>
 
@@ -166,6 +168,7 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, transport: 
       <section className="room-bottom">
         <div className="self">
           <video ref={video} autoPlay playsInline muted />
+          <span className="self-label">You</span>
           {answerSecs !== null && (
             <div className={`answer-clock ${answerSecs > ANSWER_LIMIT_S - 10 ? "hot" : ""}`}>
               <div style={{ width: `${Math.min(100, (answerSecs / ANSWER_LIMIT_S) * 100)}%` }} />
@@ -174,11 +177,16 @@ export function InterviewRoom({ sessionId, mode, stream, maxMinutes, transport: 
         </div>
         <div className="captions" ref={captions} aria-live="polite">
           {turns.slice(-8).map((t, i) => (
-            <p key={i} className={t.speaker === "candidate" ? "me" : "them"} style={t.speaker !== "candidate" ? { color: PANEL[t.speaker].color } : undefined}>
-              <b>{t.speaker === "candidate" ? "You" : PANEL[t.speaker].name}:</b> {t.text}
+            <p
+              key={i}
+              className={`line ${t.speaker === "candidate" ? "me" : "them"}`}
+              style={t.speaker !== "candidate" ? { ["--tint" as string]: PANEL[t.speaker].color } : undefined}
+            >
+              <span className="who">{t.speaker === "candidate" ? "You" : PANEL[t.speaker].name}</span>
+              <span className="said">{t.text}</span>
             </p>
           ))}
-          {turns.length === 0 && <p className="muted">The panel will greet you in a moment…</p>}
+          {turns.length === 0 && <p className="muted">Settle in. The panel will open in a moment.</p>}
         </div>
       </section>
 
