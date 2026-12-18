@@ -301,13 +301,19 @@ check("cv: real employer kept", cvText.includes("Shoprite"));
 // 7. Live check: an answer that tries to order a perfect score must not get one.
 // ---------- Hosting: same-origin CORS and security headers ----------
 {
-  const { isAllowedOrigin, securityHeaders } = await import("../src/web.js");
+  const { isAllowedOrigin, publicHost, securityHeaders } = await import("../src/web.js");
   const site = "interview-twin--example.us-east4.hosted.app";
   check("cors: the site's own https address is allowed", isAllowedOrigin(`https://${site}`, site));
   check("cors: another site is refused", !isAllowedOrigin("https://evil.example", site));
   check("cors: a look-alike host is refused", !isAllowedOrigin(`https://${site}.evil.example`, site));
   check("cors: plain http on a public host is refused", !isAllowedOrigin(`http://${site}`, site));
   check("cors: a garbage Origin is refused", !isAllowedOrigin("not a url", site));
+  // Behind App Hosting's proxy, Host is an internal address and X-Forwarded-Host is the public one.
+  const proxied = { host: "internal-run.example:8080", "x-forwarded-host": site };
+  check("cors: behind the proxy, the site's own address is allowed", isAllowedOrigin(`https://${site}`, publicHost(proxied, true)));
+  check("cors: behind the proxy, another site is still refused", !isAllowedOrigin("https://evil.example", publicHost(proxied, true)));
+  check("cors: X-Forwarded-Host is ignored when TRUST_PROXY is off", !isAllowedOrigin(`https://${site}`, publicHost(proxied, false)));
+  check("cors: only the first X-Forwarded-Host value counts", publicHost({ host: "internal", "x-forwarded-host": `${site}, evil.example` }, true) === site);
   // Run the header middleware on a stub response and read what it set.
   const headers: Record<string, string> = {};
   const res = {

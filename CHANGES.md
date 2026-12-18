@@ -53,3 +53,8 @@ See CHANGES-design.md for the redesign.
 - server/package-lock.json (new): exact versions for the server's own install.
 - client/package-lock.json (new): exact versions for the client's own install.
 - Why: the server now keeps its runtime packages in server/node_modules, so they stay in place when the builder removes dev packages from the root.
+
+## Fix 3: blank page on App Hosting (Dec 18)
+- server/src/index.ts: the origin check now runs on /api only, and reads X-Forwarded-Host when TRUST_PROXY is on. Behind App Hosting's proxy the Host header is the proxy's internal address, so the site's own scripts and styles (sent with an Origin header) were refused with 403 and the page stayed blank. Other sites are still refused on /api.
+- server/src/web.ts: new `publicHost()` (the code that reads X-Forwarded-Host), moved here from index.ts so the security checks can test it. Only the first X-Forwarded-Host value counts, and it is ignored when TRUST_PROXY is off.
+- server/scripts/security-check.ts: 4 new checks for the proxy case (own address allowed, other site refused, header ignored without TRUST_PROXY, first value only). 68 checks pass.

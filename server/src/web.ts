@@ -117,6 +117,23 @@ export function serveClient(app: Express): boolean {
 }
 
 /**
+ * The address the browser used. Behind the host's proxy (App Hosting), Host is the proxy's own
+ * internal address and X-Forwarded-Host is the public one, so read that when TRUST_PROXY is on.
+ * Only the first value counts, which is the one the proxy saw from the browser.
+ */
+export function publicHost(
+  headers: { host?: string; "x-forwarded-host"?: string | string[] },
+  trustProxy: boolean = env.TRUST_PROXY,
+): string | undefined {
+  if (trustProxy) {
+    const fwd = headers["x-forwarded-host"];
+    const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return headers.host;
+}
+
+/**
  * CORS: a browser call from the site's own address is always allowed (the Origin host is the host
  * the request was sent to), plus anything listed in ALLOWED_ORIGIN, e.g. the Vite dev server.
  */

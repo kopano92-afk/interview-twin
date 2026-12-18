@@ -14,17 +14,20 @@ import { startCheckinSweeper } from "./alerts.js";
 import { SessionError } from "./sessions.js";
 import { ModelOutputError } from "./gemini.js";
 import { BackupError, backupProviders } from "./backup.js";
-import { isAllowedOrigin, securityHeaders, serveClient } from "./web.js";
+import { isAllowedOrigin, publicHost, securityHeaders, serveClient } from "./web.js";
 
 const app = express();
 app.disable("x-powered-by");
 if (env.TRUST_PROXY) app.set("trust proxy", 1);
 
 app.use(securityHeaders());
+// CORS only matters for the API. The site's own files (scripts, styles, fonts) are public and
+// are fetched with an Origin header too, so they must not be refused by this check.
 app.use(
+  "/api",
   cors((req, cb) => {
     const origin = req.headers.origin;
-    if (isAllowedOrigin(origin, req.headers.host)) {
+    if (isAllowedOrigin(origin, publicHost(req.headers))) {
       cb(null, { origin: true, methods: ["GET", "POST", "DELETE"], allowedHeaders: ["Content-Type", "Authorization"], maxAge: 600 });
       return;
     }
