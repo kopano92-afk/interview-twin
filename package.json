@@ -15,7 +15,7 @@
     "build": "npm run build -w server && npm run build -w client",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
     "start": "npm run start -w server",
-    "build:host": "npm ci --workspaces --include-workspace-root --include=dev --no-fund --no-audit && npm --prefix server run build && npm --prefix client run build",
+    "build:host": "npm --prefix server ci --include=dev --no-fund --no-audit && npm --prefix client ci --include=dev --no-fund --no-audit && npm --prefix server run build && npm --prefix client run build",
     "start:host": "node server/dist/index.js",
     "test:security": "npm run test:security -w server"
   },

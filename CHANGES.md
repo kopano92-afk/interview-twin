@@ -47,3 +47,9 @@ See CHANGES-design.md for the redesign.
 - `package.json`: new `build:host` script. App Hosting's builder runs npm with workspaces switched off, so `npm run build -w server` failed with "No workspaces found". `build:host` reinstalls with workspaces on, then builds the server and client by folder (`npm --prefix`). New `start:host` runs `node server/dist/index.js` directly. The local `build`, `start` and `dev` scripts are unchanged.
 - `apphosting.yaml`: `buildCommand: npm run build:host` and `runCommand: npm run start:host`.
 - Tested by building with `npm_config_workspaces=false` (the same setting App Hosting uses) and starting the server: it serves the app (HTTP 200).
+
+## Fix 2: App Hosting build (Dec 18)
+- package.json: build:host no longer uses npm workspaces. App Hosting's builder turns workspaces off, so it now installs server and client on their own (`npm --prefix server ci`, `npm --prefix client ci`), then builds both.
+- server/package-lock.json (new): exact versions for the server's own install.
+- client/package-lock.json (new): exact versions for the client's own install.
+- Why: the server now keeps its runtime packages in server/node_modules, so they stay in place when the builder removes dev packages from the root.
