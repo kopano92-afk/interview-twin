@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { has, useMe } from "../lib/plan";
 import { INDUSTRIES, LIMITS, STYLES, type Industry, type PanelStyle, type RoleSummary, type SessionInfo } from "../types";
+import { PlansLink } from "../components/Paid";
 
 export function Setup({
   onReady,
@@ -98,9 +99,7 @@ export function Setup({
                 ? `Free practice: ${me.interviewMinutes} minutes with the panel.`
                 : `${interviewsLeft} interview${interviewsLeft === 1 ? "" : "s"} left this month, up to ${me.interviewMinutes} minutes each.`}
           </span>
-          <a href="#/pricing" className="link">
-            {me.plan === "max" ? "Plans" : "Get more"}
-          </a>
+          <PlansLink className="link">{me.plan === "max" ? "Plans" : "Get more"}</PlansLink>
         </div>
       )}
 
@@ -254,7 +253,7 @@ export function Setup({
         </label>
         {!canStyle && (
           <p className="hint">
-            Friendly, tough and stress panels, and panels for your industry, come with Pro. <a href="#/pricing">See plans</a>
+            Friendly, tough and stress panels, and panels for your industry, come with Pro.<PlansLink />
           </p>
         )}
       </section>
@@ -269,7 +268,7 @@ export function Setup({
       </button>
       <p className="hint center">
         Your CV and answers are kept in memory for this session only. Video and
-        audio are never stored. Paid plans keep your scores and the stories you save, until you delete them.
+        audio are never stored. Plans that include progress keep your scores and the stories you save, until you delete them.
       </p>
     </main>
   );

@@ -2,6 +2,8 @@
   "name": "interview-twin",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
+  "author": "Kopano Kheswa",
   "description": "A live AI interview panel powered by Google Gemini.",
   "workspaces": [
     "server",

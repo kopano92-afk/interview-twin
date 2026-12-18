@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
 import { UPGRADE_EVENT, api } from "./lib/api";
 import { logOut, watchUser } from "./lib/firebase";
-import { planChanged, useMe } from "./lib/plan";
+import { planChanged, useMe, usePaymentsOn } from "./lib/plan";
 import { SignIn } from "./screens/SignIn";
 import { Setup } from "./screens/Setup";
 import { Brief } from "./screens/Brief";
@@ -53,6 +53,7 @@ const useHashRoute = () => {
 
 function TopBar({ hash }: { hash: string }) {
   const { me } = useMe();
+  const paymentsOn = usePaymentsOn();
   const route = hash.split("?")[0];
   return (
     <header className="topbar">
@@ -60,9 +61,11 @@ function TopBar({ hash }: { hash: string }) {
         <Wordmark />
       </a>
       <nav>
-        <a href="#/pricing" className={route === "#/pricing" ? "on" : ""}>
-          Plans
-        </a>
+        {paymentsOn && (
+          <a href="#/pricing" className={route === "#/pricing" ? "on" : ""}>
+            Plans
+          </a>
+        )}
         <a href="#/companies" className={`hide-sm ${route === "#/companies" ? "on" : ""}`}>
           For companies
         </a>
@@ -82,6 +85,7 @@ export function App() {
   const [stage, setStage] = useState<Stage>({ name: "setup" });
   const [error, setError] = useState<string | null>(null);
   const [upgrade, setUpgrade] = useState<string | null>(null);
+  const paymentsOn = usePaymentsOn();
   const hash = useHashRoute();
   const route = hash.split("?")[0];
 
@@ -113,9 +117,11 @@ export function App() {
     <div className="banner upgrade" role="status">
       <span>{upgrade}</span>
       <span className="row">
-        <a className="btn primary small" href="#/pricing">
-          See plans
-        </a>
+        {paymentsOn && (
+          <a className="btn primary small" href="#/pricing">
+            See plans
+          </a>
+        )}
         <button className="link" onClick={() => setUpgrade(null)}>
           Dismiss
         </button>
@@ -127,9 +133,9 @@ export function App() {
   const page =
     route === "#/companies" ? (
       <Companies onBack={() => (location.hash = "")} />
-    ) : route === "#/pricing" ? (
+    ) : paymentsOn && route === "#/pricing" ? (
       <Pricing cancelled={/[?&]cancelled=1/.test(hash)} />
-    ) : route === "#/billing/return" ? (
+    ) : paymentsOn && route === "#/billing/return" ? (
       <BillingReturn />
     ) : route === "#/account" ? (
       <Account />

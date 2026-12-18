@@ -2,6 +2,8 @@
   "name": "interview-twin-server",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
+  "author": "Kopano Kheswa",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {

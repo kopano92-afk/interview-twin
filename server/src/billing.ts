@@ -16,7 +16,7 @@ import { newId, store } from "./store.js";
  *   4. PayFast confirms the data with a server-to-server call to /eng/query/validate.
  */
 
-export const billingEnabled = () => Boolean(env.PAYFAST_MERCHANT_ID && env.PAYFAST_MERCHANT_KEY && env.PAYFAST_PASSPHRASE && env.PUBLIC_API_URL && env.PUBLIC_APP_URL);
+export const billingEnabled = () => Boolean(env.PAYMENTS_ENABLED && env.PAYFAST_MERCHANT_ID && env.PAYFAST_MERCHANT_KEY && env.PAYFAST_PASSPHRASE && env.PUBLIC_API_URL && env.PUBLIC_APP_URL);
 
 const host = () => (env.PAYFAST_SANDBOX ? "sandbox.payfast.co.za" : "www.payfast.co.za");
 export const processUrl = () => `https://${host()}/eng/process`;

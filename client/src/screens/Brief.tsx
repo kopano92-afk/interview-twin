@@ -16,7 +16,7 @@ function Predictor({ sessionId, allowed }: { sessionId: string; allowed: boolean
       <section className="card locked-card">
         <h3>Likely questions for this job</h3>
         <p className="hint">
-          See the questions this panel is most likely to ask, with a tip for each. Part of Starter and up. <a href="#/pricing">See plans</a>
+          See the questions this panel is most likely to ask, with a tip for each. Part of Starter and up.<PlansLink />
         </p>
       </section>
     );
@@ -63,6 +63,7 @@ function Predictor({ sessionId, allowed }: { sessionId: string; allowed: boolean
   );
 }
 import { LocationSafety } from "../components/LocationSafety";
+import { PlansLink } from "../components/Paid";
 
 function ScamBanner({ check }: { check: ScamCheck }) {
   const label = { low: "Low scam risk", medium: "Some scam warning signs", high: "High scam risk" }[check.risk];
@@ -165,7 +166,7 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
       {info.researchError && <p className="warn">{info.researchError}</p>}
       {info.researchSkipped && (
         <p className="hint">
-          {info.researchSkipped} <a href="#/pricing">See plans</a>
+          {info.researchSkipped}<PlansLink />
         </p>
       )}
       <div className="session-meta">
@@ -211,7 +212,7 @@ export function Brief({ info, onContinue, onBack }: { info: SessionInfo; onConti
           ) : (
             !info.features.includes("deepDive") && (
               <p className="hint">
-                Pro adds a deep dive: what this company looks for and smart questions to ask them. <a href="#/pricing">See plans</a>
+                Pro adds a deep dive: what this company looks for and smart questions to ask them.<PlansLink />
               </p>
             )
           )}

@@ -1,6 +1,10 @@
+import { env } from "./env.js";
 import { SessionError } from "./sessions.js";
 import { featuresOf, effectivePlan, storyCapOf, type Account, type Counter, type Feature } from "./plans.js";
 import { store, type ConsumeResult } from "./store.js";
+
+/** Adds a line about upgrading only while payments are switched on, so nobody is told to buy what can't be bought. */
+export const upsell = (line: string) => (env.PAYMENTS_ENABLED ? ` ${line}` : "");
 
 /** Sent as 402 with `upgrade: true` so the app can show the pricing page. */
 export class PlanError extends SessionError {
@@ -44,7 +48,7 @@ export async function requireFeature(uid: string, f: Feature): Promise<Account> 
   const a = await accountOf(uid);
   if (!hasFeature(a, f)) {
     const plan = effectivePlan(a, Date.now());
-    throw new PlanError(`${FEATURE_LABEL[f]} isn't part of the ${plan.name} plan. Upgrade to use it.`, f);
+    throw new PlanError(`${FEATURE_LABEL[f]} isn't part of the ${plan.name} plan.${upsell("Upgrade to use it.")}`, f);
   }
   return a;
 }
@@ -52,7 +56,7 @@ export async function requireFeature(uid: string, f: Feature): Promise<Account> 
 /** Uses up one of each counter (all or nothing), or throws a 402 that explains the limit. */
 export async function use(uid: string, counters: Counter[]): Promise<ConsumeResult & { ok: true }> {
   const r = await store().consume(uid, counters, Date.now());
-  if (!r.ok) throw new PlanError(`${r.reason} Upgrade or buy an Interview Day Pack for more.`, counters[0]);
+  if (!r.ok) throw new PlanError(`${r.reason}${upsell("Upgrade or buy an Interview Day Pack for more.")}`, counters[0]);
   return r;
 }
 

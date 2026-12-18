@@ -14,7 +14,7 @@ Also included:
 - **For companies**: an organisation creates a role with its own questions and must-ask flags. Candidates pick the role, and the panel asks the must-ask questions first.
 - **Animated faces**: each panelist is an SVG face that blinks and moves its mouth with the real volume of the AI's voice (Web Audio `AnalyserNode`).
 
-- **Plans and payments**: Free (3-minute taster), Starter R29, Pro R59 and Max R149 a month, plus a once-off R25 Interview Day Pack. Limits are counted per user per month in Firestore on the server, and PayFast takes payments in rand. See [Plans, payments and Pro features](#plans-payments-and-pro-features).
+- **Plans and payments**: Free (3-minute taster), Starter R29, Pro R59 and Max R149 a month, plus a once-off R25 Interview Day Pack. Limits are counted per user per month in Firestore on the server, and PayFast takes payments in rand. Payments are **switched off by default** (`PAYMENTS_ENABLED=false`): the live site shows no pricing or upgrade prompts and everyone uses the Free plan. See [Plans, payments and Pro features](#plans-payments-and-pro-features).
 - **Pro features**: every answer scored, a stronger version of each answer, retake any question, progress chart, likely-question predictor, thank-you email, filler words and pace with timestamps, body language coaching, friendly / tough / stress and industry panels, answer bank of STAR stories, cover letters, salary coach with a negotiation round against the CEO, and an interview-day pack with a safety check-in.
 
 Built with React + Vite + TypeScript, Node + Express + TypeScript, Firebase Authentication and Google Gemini (`@google/genai`) only.
@@ -72,11 +72,12 @@ The server reads all of it. The browser only ever receives the `VITE_*` values, 
 | 29 | `LIVE_VOICE` | server | Optional. Pre-filled with `Charon`: the one voice used for the whole live interview. |
 | 30 | `DATA_STORE` | server | `firestore` (plans, counts, scores, stories, check-ins in Cloud Firestore). `memory` only for a quick test: it resets on restart. Steps below. |
 | 31 | `LIVE_VIDEO_FPS` | server | `0` (audio only to the Live panel, which keeps Live costs down). Up to `1`. The report still uses 12 still frames for eye contact. |
-| 32 | `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`, `PAYFAST_PASSPHRASE` | server | PayFast > **Settings** > **Developer settings**. Use the [sandbox](https://sandbox.payfast.co.za) first. Empty = the pricing page shows plans but can't take payments. Steps below. |
+| 32 | `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`, `PAYFAST_PASSPHRASE` | server | Only used when `PAYMENTS_ENABLED=true`. PayFast > **Settings** > **Developer settings**. Use the [sandbox](https://sandbox.payfast.co.za) first. Empty = the pricing page shows plans but can't take payments. Steps below. |
 | 33 | `PAYFAST_SANDBOX` | server | `true` for the sandbox, `false` for real payments. |
 | 34 | `PAYFAST_VERIFY_SOURCE_IP` | server | `true`. Checks notifications come from PayFast's servers. Behind a proxy also set `TRUST_PROXY=true`. |
 | 35 | `PUBLIC_APP_URL`, `PUBLIC_API_URL` | server | The public `https` addresses of the app and the API. PayFast sends people back to the app and posts payment notifications to the API. |
-| 36 | `RESEND_API_KEY`, `ALERT_FROM_EMAIL` | server | Optional. Emails a trusted contact when a safety check-in is missed. Without them the app offers a WhatsApp message instead. [resend.com](https://resend.com) > **API Keys**, and verify your sending domain. |
+| 36 | `PAYMENTS_ENABLED` | server | `false` (default): no Plans page, no "See plans" links or upgrade lines, and `/api/billing/*` answers 404. `true` turns payments back on (with the PayFast values above). |
+| 37 | `RESEND_API_KEY`, `ALERT_FROM_EMAIL` | server | Optional. Emails a trusted contact when a safety check-in is missed. Without them the app offers a WhatsApp message instead. [resend.com](https://resend.com) > **API Keys**, and verify your sending domain. |
 
 ### Firestore (console clicks)
 
@@ -85,6 +86,8 @@ The server reads all of it. The browser only ever receives the `VITE_*` values, 
 3. Nothing else: the service account from the Firebase steps below already has access.
 
 ### PayFast (console clicks, sandbox first)
+
+Payments are off until you set `PAYMENTS_ENABLED=true`. The steps below are for when you switch them on.
 
 1. Make a sandbox account at [sandbox.payfast.co.za](https://sandbox.payfast.co.za). Open **Settings > Developer settings**, copy the **Merchant ID** and **Merchant Key**, and set a **Salt Passphrase** (subscriptions need one). Put the three into `PAYFAST_*` and keep `PAYFAST_SANDBOX=true`.
 2. PayFast must reach your API over the internet for payment notifications. Locally, run a tunnel to port 8787 (for example `cloudflared tunnel --url http://localhost:8787`) and put its `https` address in `PUBLIC_API_URL`. Set `PUBLIC_APP_URL` to the address you open the app on.
@@ -197,6 +200,7 @@ retake transcript ─────── /api/retake/score ─▶ before/after sc
 - **Enforced on the server**: every metered action (`/sessions`, retakes, CV fix, cover letter, STAR draft, salary, negotiation, day pack, check-in, location check) takes one unit from `users/{uid}/usage/{YYYY-MM}` in a Firestore transaction before any AI call, and gives it back if the call fails. Months follow South African time. A plan limit answers `402` with `upgrade: true`, and the app shows an upgrade banner. The browser can't set its plan, minutes or limits.
 - **Free taster**: the panel gets a 3-minute limit, asks about 3 questions, then closes politely ("our free practice round is over"). The server stops answering a few seconds after time is up, and Live tokens expire at the plan's minutes + 1.
 - **Live vs standard voice**: Live (real-time Gemini Live) costs most, so plans count Live interviews separately. Standard is the turn-by-turn panel. `auto` uses Live when the plan has one left.
+- **Payments switch**: `PAYMENTS_ENABLED` (default `false`) is the one switch. Off, the server doesn't mount the PayFast notification route, `/api/billing/checkout` and `/api/billing/cancel` answer 404, `/api/plans` and `/api/me` report `paymentsEnabled: false`, and plan-limit messages leave out the upgrade line. The app reads that value and hides the Plans link, the pricing page, the upgrade banner's button, the report's upsell card and every "See plans" link. Plan limits still apply, so free use works as before. All the payment code stays, so turning the switch on brings it back.
 - **PayFast**: the server builds and signs the checkout form (MD5 with the passphrase), the browser posts it to PayFast, and PayFast's notification (`/api/billing/payfast/itn`) sets the plan only after the signature, merchant ID, amount, source address and PayFast's own validate call all pass. Each notification is applied once. Cancelling calls PayFast's subscriptions API; the plan lasts to the end of the paid month.
 - **Stored per user** (Firestore): plan, monthly counts, pending checkouts, interview scores (no transcript), saved STAR stories and active check-ins. **Delete my data** on the My plan page removes scores, stories and check-ins.
 - **Safety check-in**: tell the app where the interview is and when you'll be out. If you don't tap **I'm safe** within 30 minutes of that time, your trusted contact gets one email with the place and times (and SAPS 10111 / 112). The check-in, with the contact's email, is deleted 24 hours later.
@@ -282,3 +286,9 @@ client/
   src/lib/plan.ts       plan and usage from the server, PayFast checkout form
   public/mic-processor.js  AudioWorklet that downsamples the mic to 16 kHz
 ```
+
+## Copyright
+
+Copyright (c) 2026 Kopano Kheswa. All rights reserved.
+
+This code is not open source and no licence is granted. You may not copy, modify, distribute or use it without written permission from the author.

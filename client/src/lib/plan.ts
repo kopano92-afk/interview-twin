@@ -34,13 +34,48 @@ export interface Me {
   paymentsEnabled: boolean;
 }
 
+/*
+ * Whether payments are switched on (PAYMENTS_ENABLED on the server). Off until the server says
+ * otherwise, so the pricing page and every "See plans" link stay hidden while payments are off,
+ * with no flash of them on load. The server is the only switch: it also refuses the billing routes.
+ */
+let paymentsOn = false;
+let paymentsAsked: Promise<void> | null = null;
+const paymentListeners = new Set<() => void>();
+
+function setPaymentsOn(on: boolean) {
+  if (on === paymentsOn) return;
+  paymentsOn = on;
+  paymentListeners.forEach((l) => l());
+}
+
+export function usePaymentsOn(): boolean {
+  const [on, setOn] = useState(paymentsOn);
+  useEffect(() => {
+    const listener = () => setOn(paymentsOn);
+    paymentListeners.add(listener);
+    listener();
+    paymentsAsked ??= api<PlansResponse>("/plans")
+      .then((r) => setPaymentsOn(r.paymentsEnabled === true))
+      .catch(() => {
+        paymentsAsked = null;
+      });
+    return () => {
+      paymentListeners.delete(listener);
+    };
+  }, []);
+  return on;
+}
+
 /** The signed-in user's plan and what is left this month, straight from the server. */
 export function useMe() {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refresh = useCallback(async () => {
     try {
-      setMe(await api<Me>("/me"));
+      const next = await api<Me>("/me");
+      setPaymentsOn(next.paymentsEnabled === true);
+      setMe(next);
       setError(null);
     } catch (err) {
       setError((err as Error).message);

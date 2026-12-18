@@ -67,7 +67,14 @@ const schema = z.object({
   // Gemini Live: frames per second of camera video sent to the model. 0 (default) sends none,
   // which keeps Live cost to audio only. The report still looks at up to 12 sampled frames.
   LIVE_VIDEO_FPS: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().min(0).max(1).default(0)),
-  // PayFast (South Africa). Leave empty to switch payments off; the pricing page then says so.
+  // Master switch for payments. Off by default: the pricing page, checkout, cancel and the
+  // PayFast notification route are all switched off and everyone uses the app on the free plan.
+  // Set PAYMENTS_ENABLED=true (with the PayFast keys below) to sell plans again.
+  PAYMENTS_ENABLED: z
+    .string()
+    .default("false")
+    .transform((v) => v.trim().toLowerCase() === "true"),
+  // PayFast (South Africa). Only used when PAYMENTS_ENABLED=true.
   PAYFAST_MERCHANT_ID: z.string().trim().regex(/^\d*$/, "PAYFAST_MERCHANT_ID is the number on your PayFast dashboard.").default(""),
   PAYFAST_MERCHANT_KEY: z.string().trim().default(""),
   PAYFAST_PASSPHRASE: z.string().trim().default(""),

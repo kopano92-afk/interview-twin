@@ -33,6 +33,8 @@ process.env.PAYFAST_PASSPHRASE = "offline check passphrase";
 process.env.PAYFAST_SANDBOX = "true";
 process.env.PUBLIC_APP_URL = "https://app.example.test";
 process.env.PUBLIC_API_URL = "https://api.example.test";
+// The live site runs with payments switched off. Empty here means off, as when the line is left out.
+process.env.PAYMENTS_ENABLED = "";
 
 const { fenced, REPORT_SYSTEM, transcriptText } = await import("../src/prompts.js");
 const { cleanText, reportSchema, startSessionBody, createRoleBody } = await import("../src/schemas.js");
@@ -192,7 +194,11 @@ check("cv: real employer kept", cvText.includes("Shoprite"));
   } catch (e) {
     planErr = e;
   }
-  check("plans: a refused use is a 402 with an upgrade message", planErr instanceof PlanError && (planErr as InstanceType<typeof PlanError>).status === 402 && /Upgrade/.test((planErr as Error).message));
+  check(
+    "plans: a refused use is a 402 that explains the limit, with no upgrade line while payments are off",
+    planErr instanceof PlanError && (planErr as InstanceType<typeof PlanError>).status === 402 && /aren't part of the Free plan/.test((planErr as Error).message) && !/Upgrade/.test((planErr as Error).message),
+    (planErr as Error)?.message,
+  );
   const freeFeatures = featuresOf(await store().getAccount(free), dec);
   check("plans: free plan has no full report, research or CV fixer", !freeFeatures.has("fullReport") && !freeFeatures.has("research") && !freeFeatures.has("cvFixer"));
 
@@ -207,6 +213,10 @@ check("cv: real employer kept", cvText.includes("Shoprite"));
   const billing = await import("../src/billing.js");
   const { store } = await import("../src/store.js");
   const pass = process.env.PAYFAST_PASSPHRASE ?? "";
+  const { env: liveEnv } = await import("../src/env.js");
+  const { upsell } = await import("../src/entitlements.js");
+  check("payments: switched off unless PAYMENTS_ENABLED=true, even with PayFast keys set", liveEnv.PAYMENTS_ENABLED === false && !billing.billingEnabled());
+  check("payments: plan limit messages don't tell people to buy while payments are off", upsell("Upgrade to use it.") === "");
   check("payfast: PHP-style URL encoding", billing.phpUrlencode("a b+c/~*'!") === "a+b%2Bc%2F%7E%2A%27%21", billing.phpUrlencode("a b+c/~*'!"));
 
   const user = { uid: "user-pay-000001", email: "test@example.test", name: "Test Person" };

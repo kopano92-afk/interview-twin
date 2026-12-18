@@ -44,6 +44,7 @@ Job ads, CVs, web pages and interview answers are untrusted. Someone can write "
 
 ## Plans and payments
 
+- **Payments are off unless switched on.** With `PAYMENTS_ENABLED` unset or `false`, the PayFast notification route isn't mounted and `/api/billing/*` answers 404, so no request can start a checkout or change a plan through billing.
 - **The server decides what a user may do.** The plan comes from `users/{uid}` in Firestore, which only the server writes (after a verified PayFast notification or an admin's change). Requests can't name a plan, minutes, a question count or a limit: those come from the plan on the server.
 - **Counts are atomic.** Each metered action takes one unit in a Firestore transaction before any AI call, so two tabs can't both use the last interview. If the AI call fails, the unit is given back.
 - **Time limits are enforced twice.** The panel is told the limit, and the server stops answering turns 90 seconds after it; Live tokens expire at the plan's minutes + 1.

@@ -41,7 +41,8 @@ app.get("/api/health", (_req, res) => {
 });
 
 // PayFast posts form data with no browser Origin; it is verified inside the route, not by sign-in.
-app.use("/api", billingWebhookRouter);
+// Not mounted at all while PAYMENTS_ENABLED is off, so the address answers 404 like any unknown route.
+if (env.PAYMENTS_ENABLED) app.use("/api", billingWebhookRouter);
 app.use("/api", accountRouter);
 app.use("/api", rolesRouter);
 app.use("/api", locationRouter);

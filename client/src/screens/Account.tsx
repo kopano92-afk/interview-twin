@@ -1,8 +1,9 @@
 import { Loader } from "../components/Loader";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../lib/api";
-import { has, planChanged, sastDate, useMe } from "../lib/plan";
+import { has, planChanged, sastDate, useMe, usePaymentsOn } from "../lib/plan";
 import type { Counter } from "../types";
+import { PlansLink } from "../components/Paid";
 
 interface HistoryEntry {
   id: string;
@@ -107,7 +108,7 @@ function ProgressChart({ history }: { history: HistoryEntry[] }) {
               <td>{sastDate(p.at)}</td>
               <td>{p.label}</td>
               <td>{p.overall}</td>
-              <td>{p.fillerPerMin ?? "–"}</td>
+              <td>{p.fillerPerMin == null ? "–" : p.fillerPerMin.toFixed(1)}</td>
             </tr>
           ))}
         </tbody>
@@ -155,6 +156,7 @@ export function CheckinList({ list, onChange }: { list: CheckinView[]; onChange:
 
 export function Account() {
   const { me, refresh } = useMe();
+  const paymentsOn = usePaymentsOn();
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [stories, setStories] = useState<Story[] | null>(null);
   const [checkins, setCheckins] = useState<CheckinView[]>([]);
@@ -214,9 +216,7 @@ export function Account() {
               </p>
             ))}
           </div>
-          <a className="btn primary" href="#/pricing">
-            {paid ? "Change plan" : "Upgrade"}
-          </a>
+          <PlansLink className="btn primary">{paid ? "Change plan" : "Upgrade"}</PlansLink>
         </div>
         <h3>This month</h3>
         <div className="usage">
@@ -236,7 +236,7 @@ export function Account() {
             );
           })}
         </div>
-        {paid && me.status === "active" && me.source === "payfast" && (
+        {paymentsOn && paid && me.status === "active" && me.source === "payfast" && (
           <div className="cancel-row">
             {confirmCancel ? (
               <>
@@ -282,7 +282,7 @@ export function Account() {
           history === null ? <div className="spinner small" /> : <ProgressChart history={history} />
         ) : (
           <p className="hint">
-            Starter and up keep your scores so you can see yourself improve. <a href="#/pricing">See plans</a>
+            Starter and up keep your scores so you can see yourself improve.<PlansLink />
           </p>
         )}
       </section>

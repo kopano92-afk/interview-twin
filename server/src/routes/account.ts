@@ -4,7 +4,8 @@ import { z } from "zod";
 import { requireAuth, userOf } from "../auth.js";
 import { billingEnabled, cancelSubscription, createCheckout } from "../billing.js";
 import { limits } from "../limits.js";
-import { PlanError } from "../entitlements.js";
+import { PlanError, upsell } from "../entitlements.js";
+import { env } from "../env.js";
 import { PAID_PLANS, PRODUCTS, effectivePlan, featuresOf, livePacks, publicPlans, remaining, type PlanId } from "../plans.js";
 import { store } from "../store.js";
 import { requireAdmin } from "./roles.js";
@@ -49,12 +50,18 @@ accountRouter.get("/progress", requireAuth, limits.account, async (req, res) => 
   const { uid } = userOf(req);
   const account = await store().getAccount(uid);
   if (!featuresOf(account, Date.now()).has("progress")) {
-    throw new PlanError("The progress tracker isn't part of the Free plan. Upgrade to use it.", "progress");
+    throw new PlanError(`The progress tracker isn't part of the Free plan.${upsell("Upgrade to use it.")}`, "progress");
   }
   res.json({ history: await store().listHistory(uid, 50) });
 });
 
 /* ---------------------------------- billing --------------------------------- */
+
+/** While PAYMENTS_ENABLED is off, the billing routes don't exist as far as callers can tell. */
+accountRouter.use("/billing", (_req, res, next) => {
+  if (env.PAYMENTS_ENABLED) return next();
+  res.status(404).json({ error: "Not found." });
+});
 
 const checkoutBody = z.object({ product: z.enum(PRODUCTS as [string, ...string[]]) });
 

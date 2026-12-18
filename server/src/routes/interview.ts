@@ -47,7 +47,7 @@ import {
 } from "../prompts.js";
 import { PANELISTS, type CompanyBrief, type ScamCheck, type TranscriptTurn } from "../types.js";
 import { guardCvFacts } from "../cvGuard.js";
-import { PlanError, accountOf, requireFeature, use, withUsage } from "../entitlements.js";
+import { PlanError, accountOf, requireFeature, upsell, use, withUsage } from "../entitlements.js";
 import { PLANS, decide, effectivePlan, featuresOf, minutesFor, type Counter, type Feature } from "../plans.js";
 import { store } from "../store.js";
 import { deliveryStats } from "../delivery.js";
@@ -183,7 +183,7 @@ interviewRouter.post("/sessions", limits.session, smallJson, async (req, res) =>
   const plan = effectivePlan(account, now);
   const features = featuresOf(account, now);
   if ((body.style !== "standard" || body.industry !== "general") && !features.has("panelStyles")) {
-    throw new PlanError(`Panel styles and industry panels aren't part of the ${plan.name} plan. Upgrade to use them.`, "panelStyles");
+    throw new PlanError(`Panel styles and industry panels aren't part of the ${plan.name} plan.${upsell("Upgrade to use them.")}`, "panelStyles");
   }
   const used = await store().getUsage(user.uid, now);
   const liveLeft = decide(account, used, "liveInterviews", now).ok;
@@ -192,7 +192,7 @@ interviewRouter.post("/sessions", limits.session, smallJson, async (req, res) =>
   else if (body.mode === "live") {
     if (!liveLeft) {
       throw new PlanError(
-        `You have no live panel interviews left on the ${plan.name} plan this month. Choose Standard mode, upgrade, or buy an Interview Day Pack.`,
+        `You have no live panel interviews left on the ${plan.name} plan this month. Choose Standard mode${env.PAYMENTS_ENABLED ? ", upgrade, or buy an Interview Day Pack" : " instead"}.`,
         "liveInterviews",
       );
     }
@@ -369,7 +369,7 @@ interviewRouter.post("/live-token", limits.liveToken, smallJson, async (req, res
   const { sessionId, mode, answerIndex } = liveTokenBody.parse(req.body);
   const s = getSession(sessionId, user.uid);
   if (s.tier.transport !== "live") {
-    throw new PlanError("This interview was started in Standard mode. Live panel interviews come with Pro, Max or an Interview Day Pack.", "liveInterviews");
+    throw new PlanError(`This interview was started in Standard mode.${upsell("Live panel interviews come with Pro, Max or an Interview Day Pack.")}`, "liveInterviews");
   }
   if (s.liveTokensIssued >= 12) throw new SessionError("This session has used all its live connections. Start a new interview.", 429);
   const refund = await startRound(s, mode, answerIndex);

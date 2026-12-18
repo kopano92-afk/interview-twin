@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../lib/api";
-import { useMe } from "../lib/plan";
+import { useMe, usePaymentsOn } from "../lib/plan";
 import { PANEL, mmss, type DeliveryStats, type Feature, type ReportResponse, type RetakeScore } from "../types";
 
 export function Ring({ value, label, big }: { value: number; label: string; big?: boolean }) {
@@ -67,7 +67,9 @@ interface Star {
   fillIns: string[];
 }
 
+/** An upsell line. Left out entirely while payments are switched off. */
 function Upgrade({ children }: { children: React.ReactNode }) {
+  if (!usePaymentsOn()) return null;
   return (
     <p className="upsell">
       {children} <a href="#/pricing">See plans</a>
@@ -303,6 +305,7 @@ function RetakeResult({ retake, onAgain }: { retake: RetakeScore; onAgain: () =>
 export function ReportView({ data, sessionId, retake, onRetake, onCv, onTool, onNew }: Props) {
   const { report, limited, delivery } = data;
   const { me } = useMe();
+  const paymentsOn = usePaymentsOn();
   const features = new Set<Feature>([...data.tier.features, ...(me?.features ?? [])]);
   const can = (f: Feature) => features.has(f);
   const [storyFor, setStoryFor] = useState<number | null>(null);
@@ -338,7 +341,7 @@ export function ReportView({ data, sessionId, retake, onRetake, onCv, onTool, on
         </div>
       </section>
 
-      {limited && (
+      {limited && paymentsOn && (
         <section className="card upsell-card">
           <h2>{data.tier.taster ? "That was your free practice round" : "See every answer, scored"}</h2>
           <p>
