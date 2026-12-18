@@ -42,3 +42,8 @@ One App Hosting backend now runs the whole app: the Express server serves the bu
 - Setup page privacy line no longer says "Paid plans".
 
 See CHANGES-design.md for the redesign.
+
+## Fix: App Hosting build (Dec 18)
+- `package.json`: new `build:host` script. App Hosting's builder runs npm with workspaces switched off, so `npm run build -w server` failed with "No workspaces found". `build:host` reinstalls with workspaces on, then builds the server and client by folder (`npm --prefix`). New `start:host` runs `node server/dist/index.js` directly. The local `build`, `start` and `dev` scripts are unchanged.
+- `apphosting.yaml`: `buildCommand: npm run build:host` and `runCommand: npm run start:host`.
+- Tested by building with `npm_config_workspaces=false` (the same setting App Hosting uses) and starting the server: it serves the app (HTTP 200).

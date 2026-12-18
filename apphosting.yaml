@@ -17,8 +17,8 @@ runConfig:
 scripts:
   # Builds the server (TypeScript) and the client (Vite). The client build reads the Firebase web
   # config that App Hosting provides, so no VITE_FIREBASE_* values are needed here.
-  buildCommand: npm run build
-  runCommand: npm start
+  buildCommand: npm run build:host
+  runCommand: npm run start:host
 
 env:
   # ---- Plain settings (not secret) ----
