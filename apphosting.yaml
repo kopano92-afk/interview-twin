@@ -1,0 +1,82 @@
+# Firebase App Hosting settings for Interview Twin.
+# One backend runs the Express server, which also serves the built React app, so the site and
+# /api share one address. See "Deploy" in README.md for the full setup.
+# No secret values belong in this file: secrets live in Cloud Secret Manager and are referenced by name.
+
+runConfig:
+  # Interview sessions (job ad, CV, transcript) are held in the server's memory, so every request
+  # of one interview must reach the same instance. Keep this at 1.
+  maxInstances: 1
+  # 0 = the server sleeps when nobody uses it (no cost while idle; the first visit after a quiet
+  # spell takes a few extra seconds).
+  minInstances: 0
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 512
+
+scripts:
+  # Builds the server (TypeScript) and the client (Vite). The client build reads the Firebase web
+  # config that App Hosting provides, so no VITE_FIREBASE_* values are needed here.
+  buildCommand: npm run build
+  runCommand: npm start
+
+env:
+  # ---- Plain settings (not secret) ----
+  - variable: PAYMENTS_ENABLED
+    value: "false"
+  - variable: DATA_STORE
+    value: firestore
+  - variable: TRUST_PROXY
+    value: "true"
+    availability:
+      - RUNTIME
+  - variable: GEMINI_LIVE_MODEL
+    value: gemini-3.1-flash-live-preview
+    availability:
+      - RUNTIME
+  - variable: GEMINI_TEXT_MODEL
+    value: gemini-3.5-flash
+    availability:
+      - RUNTIME
+  - variable: GEMINI_TTS_MODEL
+    value: gemini-2.5-flash-preview-tts
+    availability:
+      - RUNTIME
+  - variable: GEMINI_SEARCH_ENABLED
+    value: "true"
+    availability:
+      - RUNTIME
+  - variable: MAX_SESSION_MINUTES
+    value: "15"
+    availability:
+      - RUNTIME
+  - variable: LIVE_VIDEO_FPS
+    value: "0"
+    availability:
+      - RUNTIME
+
+  # ---- Secrets (stored in Cloud Secret Manager) ----
+  # Create each one once with:  firebase apphosting:secrets:set SECRET_NAME
+  # That command asks for the value, gives this backend access, and can add the line below for you.
+  - variable: GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+    availability:
+      - RUNTIME
+  - variable: ORG_ADMIN_PASSCODE
+    secret: ORG_ADMIN_PASSCODE
+    availability:
+      - RUNTIME
+
+  # ---- Optional secrets: create them first, then remove the # in front of the lines ----
+  # - variable: GOOGLE_MAPS_API_KEY
+  #   secret: GOOGLE_MAPS_API_KEY
+  #   availability:
+  #     - RUNTIME
+  # - variable: OPENROUTER_API_KEY
+  #   secret: OPENROUTER_API_KEY
+  #   availability:
+  #     - RUNTIME
+  # - variable: BACKUP_AI_API_KEY
+  #   secret: BACKUP_AI_API_KEY
+  #   availability:
+  #     - RUNTIME

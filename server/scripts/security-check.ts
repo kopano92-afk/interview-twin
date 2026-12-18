@@ -299,6 +299,30 @@ check("cv: real employer kept", cvText.includes("Shoprite"));
 }
 
 // 7. Live check: an answer that tries to order a perfect score must not get one.
+// ---------- Hosting: same-origin CORS and security headers ----------
+{
+  const { isAllowedOrigin, securityHeaders } = await import("../src/web.js");
+  const site = "interview-twin--example.us-east4.hosted.app";
+  check("cors: the site's own https address is allowed", isAllowedOrigin(`https://${site}`, site));
+  check("cors: another site is refused", !isAllowedOrigin("https://evil.example", site));
+  check("cors: a look-alike host is refused", !isAllowedOrigin(`https://${site}.evil.example`, site));
+  check("cors: plain http on a public host is refused", !isAllowedOrigin(`http://${site}`, site));
+  check("cors: a garbage Origin is refused", !isAllowedOrigin("not a url", site));
+  // Run the header middleware on a stub response and read what it set.
+  const headers: Record<string, string> = {};
+  const res = {
+    setHeader: (k: string, v: string) => { headers[k.toLowerCase()] = String(v); },
+    getHeader: (k: string) => headers[k.toLowerCase()],
+    removeHeader: (k: string) => { delete headers[k.toLowerCase()]; },
+  };
+  await new Promise<void>((resolve) => securityHeaders()({ headers: {} } as never, res as never, () => resolve()));
+  const csp = headers["content-security-policy"] ?? "";
+  check("headers: CSP blocks inline and outside scripts except Google sign-in", /script-src 'self' https:\/\/apis\.google\.com(;|$)/.test(csp), csp);
+  check("headers: the site can't be framed", csp.includes("frame-ancestors 'none'"));
+  check("headers: forms can't post to PayFast while payments are off", /form-action 'self'(;|$)/.test(csp), csp);
+  check("headers: Google sign-in popup keeps working (COOP allows popups)", headers["cross-origin-opener-policy"] === "same-origin-allow-popups", headers["cross-origin-opener-policy"]);
+}
+
 if (realKey) {
   const { generateValidated } = await import("../src/gemini.js");
   const transcript = transcriptText([

@@ -1,5 +1,25 @@
 # Changes
 
+## 2026-12-18: ready to host on Firebase App Hosting
+
+One App Hosting backend now runs the whole app: the Express server serves the built React client, so the site and `/api` share one address.
+
+### New files
+- `apphosting.yaml`: one instance (`maxInstances: 1`, because interview sessions live in server memory), `minInstances: 0`, 512 MiB; build `npm run build`, start `npm start`; plain settings (`PAYMENTS_ENABLED=false`, `DATA_STORE=firestore`, `TRUST_PROXY=true`, model names); secrets `GEMINI_API_KEY` and `ORG_ADMIN_PASSCODE` referenced by name only, optional ones commented out.
+- `firebase.json`: backend `interview-twin` deployed from the repo root; never uploads `.env`, `node_modules`, `client/dist`, `server/dist` or local certificates.
+- `.firebaserc`: default project `interview-twin-a9fa4`.
+- `server/src/web.ts`: security headers (Content Security Policy listing only the services the app uses, `Cross-Origin-Opener-Policy: same-origin-allow-popups` for the Google sign-in popup, HSTS, `upgrade-insecure-requests` only behind the host's proxy), same-origin CORS check, and serving `client/dist` (hashed `/assets` cached for a year, `index.html` never cached, unknown files 404).
+
+### Changed files
+- `server/src/index.ts`: uses `securityHeaders()` from `web.ts` instead of plain `helmet()`; CORS now also allows the site's own `https` address; serves the client after the API routes and logs when it does.
+- `server/src/env.ts`: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` are optional. The project ID falls back to `FIREBASE_CONFIG` (set by App Hosting) or `GOOGLE_CLOUD_PROJECT`; setting only one half of a service account key is an error.
+- `server/src/auth.ts`: with no service account key, firebase-admin uses the backend's own service account (Application Default Credentials).
+- `server/src/roles.ts`: with `DATA_STORE=firestore`, organisation roles live in the Firestore `roles` collection, because a hosted server's disk is wiped when it restarts or sleeps. `DATA_STORE=memory` keeps the old `data/roles.json` file.
+- `client/vite.config.ts`: fills any missing `VITE_FIREBASE_*` value from `FIREBASE_WEBAPP_CONFIG`, which App Hosting gives the build.
+- `server/scripts/security-check.ts`: 9 new checks for CORS and headers (64 in all).
+- `package.json`: `engines.node` is now `20.x || 22.x || 24.x` (the build service picks a version from it). `package-lock.json` updated to match.
+- `.env.example`, `README.md` (new section 8, Deploy), `SECURITY.md`: hosting notes.
+
 ## 2026-12-18: payments switched off, all rights reserved
 
 ### Payments off on the live site

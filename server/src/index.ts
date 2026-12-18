@@ -1,6 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
-import helmet from "helmet";
 import { ZodError } from "zod";
 import { ApiError } from "@google/genai";
 import { env } from "./env.js";
@@ -15,22 +14,21 @@ import { startCheckinSweeper } from "./alerts.js";
 import { SessionError } from "./sessions.js";
 import { ModelOutputError } from "./gemini.js";
 import { BackupError, backupProviders } from "./backup.js";
+import { isAllowedOrigin, securityHeaders, serveClient } from "./web.js";
 
 const app = express();
 app.disable("x-powered-by");
 if (env.TRUST_PROXY) app.set("trust proxy", 1);
 
-app.use(helmet());
+app.use(securityHeaders());
 app.use(
-  cors({
-    origin(origin, cb) {
-      // Requests without an Origin header (curl, same-origin proxies) carry no browser credentials; auth still applies.
-      if (!origin || env.ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
-      cb(new SessionError(`Origin ${origin} is not allowed. Add it to ALLOWED_ORIGIN.`, 403));
-    },
-    methods: ["GET", "POST", "DELETE"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    maxAge: 600,
+  cors((req, cb) => {
+    const origin = req.headers.origin;
+    if (isAllowedOrigin(origin, req.headers.host)) {
+      cb(null, { origin: true, methods: ["GET", "POST", "DELETE"], allowedHeaders: ["Content-Type", "Authorization"], maxAge: 600 });
+      return;
+    }
+    cb(new SessionError(`Origin ${origin} is not allowed. Add it to ALLOWED_ORIGIN.`, 403));
   }),
 );
 
@@ -52,6 +50,9 @@ app.use("/api", proRouter);
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found." });
 });
+
+// The built web app (client/dist), when present, is served from the same address as the API.
+const servingClient = serveClient(app);
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
@@ -101,6 +102,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(env.PORT, "0.0.0.0", () => {
   console.log(`[interview-twin] API listening on http://localhost:${env.PORT}`);
-  console.log(`[interview-twin] Allowed origins: ${env.ALLOWED_ORIGINS.join(", ")}`);
+  console.log(`[interview-twin] Allowed origins: this site's own address, ${env.ALLOWED_ORIGINS.join(", ")}`);
+  if (servingClient) console.log("[interview-twin] Serving the web app from client/dist");
   startCheckinSweeper();
 });

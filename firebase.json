@@ -1,0 +1,20 @@
+{
+  "apphosting": [
+    {
+      "backendId": "interview-twin",
+      "rootDir": "/",
+      "ignore": [
+        "node_modules",
+        "**/node_modules",
+        ".git",
+        ".env",
+        ".env.*",
+        "client/dist",
+        "server/dist",
+        "client/.mkcert",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    }
+  ]
+}

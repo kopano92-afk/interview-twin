@@ -1,15 +1,19 @@
 import type { NextFunction, Request, Response } from "express";
-import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { env } from "./env.js";
 
 if (getApps().length === 0) {
   initializeApp({
-    credential: cert({
-      projectId: env.FIREBASE_PROJECT_ID,
-      clientEmail: env.FIREBASE_CLIENT_EMAIL,
-      privateKey: env.FIREBASE_PRIVATE_KEY,
-    }),
+    // With a service account key in the env, use it. Without one (Firebase App Hosting, Cloud Run),
+    // use the service account the server runs as, so no private key has to be stored anywhere.
+    credential: env.FIREBASE_CLIENT_EMAIL
+      ? cert({
+          projectId: env.FIREBASE_PROJECT_ID,
+          clientEmail: env.FIREBASE_CLIENT_EMAIL,
+          privateKey: env.FIREBASE_PRIVATE_KEY,
+        })
+      : applicationDefault(),
     projectId: env.FIREBASE_PROJECT_ID,
   });
 }

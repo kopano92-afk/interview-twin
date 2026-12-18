@@ -249,11 +249,15 @@ The server switches to the backup AI by itself when Gemini answers with a quota,
 
 ```
 .env.example            every setting, with where to get it
+apphosting.yaml         Firebase App Hosting: instance, build, settings, secret names (no values)
+firebase.json           App Hosting backend and what is never uploaded
+.firebaserc             the Firebase project
 firestore.rules         blocks all browser access to Firestore (only the server uses it)
 scripts/dev-https.mjs   HTTPS on your local network for the iPhone
 SECURITY.md             what is protected and how
 server/
-  src/index.ts          Express app, CORS, Helmet, error handling
+  src/index.ts          Express app, routes, error handling
+  src/web.ts            security headers (CSP), same-origin CORS, serves the built client
   src/env.ts            loads and checks .env, prints what's missing
   src/auth.ts           Firebase ID token check
   src/backup.ts         backup AI (OpenRouter, then any OpenAI-compatible service) when Gemini is out of quota
@@ -275,7 +279,7 @@ server/
   src/prompts.ts        all model instructions
   src/schemas.ts        zod schemas for every request and model answer
   src/cvGuard.ts        removes invented employers, institutions and years
-  data/roles.json       organisation roles (demo storage)
+  data/roles.json       organisation roles when DATA_STORE=memory (Firestore "roles" otherwise)
 client/
   src/lib/live.ts       Gemini Live API session (audio, video, tools, resume, interruptions)
   src/lib/turnBased.ts  fallback: record, transcribe, TTS
@@ -286,6 +290,51 @@ client/
   src/lib/plan.ts       plan and usage from the server, PayFast checkout form
   public/mic-processor.js  AudioWorklet that downsamples the mic to 16 kHz
 ```
+
+## 8. Deploy (Firebase App Hosting)
+
+The live site runs on Firebase App Hosting. One backend runs the Express server, and the server also serves the built React app, so the pages and `/api` share one `https://` address. The setup lives in three files:
+
+- `apphosting.yaml`: one server instance (interviews are kept in the server's memory), the build and start commands, the plain settings (`PAYMENTS_ENABLED=false`, model names) and the names of the secrets. No secret values.
+- `firebase.json`: the backend `interview-twin`, deployed from the repo root. `.env`, `node_modules` and build folders are never uploaded.
+- `.firebaserc`: the Firebase project `interview-twin-a9fa4`.
+
+What the host gives the app by itself, so you don't type it in:
+
+- **Firebase web config**: App Hosting passes `FIREBASE_WEBAPP_CONFIG` to the build, and `client/vite.config.ts` fills the `VITE_FIREBASE_*` values from it.
+- **Firebase Admin**: on App Hosting the server signs in to Firebase as the backend's own service account, so no private key is stored. Leave `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` unset there.
+- **CORS**: calls from the site's own address are allowed automatically.
+
+App Hosting needs the Blaze (pay-as-you-go) plan. A small site usually stays inside the monthly no-cost quotas (10 GiB outgoing traffic, 2 million requests, 2,500 build minutes), but set a budget alert anyway (step 6). Gemini calls are billed by Google AI Studio on your API key, not by App Hosting.
+
+### Steps
+
+1. **Firestore** (Firebase console > Build > Firestore Database): if there's no database yet, Create database, production mode. Then open **Rules**, paste in `firestore.rules` from this repo and press Publish.
+2. **Sign-in methods** (Authentication > Sign-in method): turn on Google and Email/Password.
+3. **Secrets**: in a terminal, in the project folder, run each line, paste the value when asked, and answer Yes when it offers to give the `interview-twin` backend access. Answer No if it offers to add a line to `apphosting.yaml`, because the lines are already there.
+   ```
+   firebase apphosting:secrets:set GEMINI_API_KEY
+   firebase apphosting:secrets:set ORG_ADMIN_PASSCODE
+   ```
+   Optional keys (Google Maps, OpenRouter, a backup AI) work the same way. After creating one, remove the `#` in front of its lines in `apphosting.yaml`.
+4. **Deploy**: from the project folder run `firebase deploy --only apphosting`. Watch the rollout at Firebase console > App Hosting > interview-twin. The backend's address is shown there.
+5. **Authorised domain**: Authentication > Settings > Authorized domains > Add domain, and paste the backend's address without `https://`. Without it, sign-in on the live site fails with "unauthorized domain".
+6. **Budget alert**: Google Cloud console > Billing > Budgets & alerts > Create budget, pick a small monthly amount and keep the 50%, 90% and 100% email alerts. An alert emails you; it does not stop spending.
+7. **Check**: open `https://<your address>/api/health`. It should show `"ok":true`. Then open the site, sign in and run a short practice interview.
+
+Keep `PAYMENTS_ENABLED` at `"false"` in `apphosting.yaml` until PayFast is set up. To change any plain setting, edit `apphosting.yaml` and deploy again.
+
+### If something goes wrong
+
+- **Rollout fails at build**: open the failed rollout in the App Hosting dashboard and read the Cloud Build log. A missing secret shows its name there; create it (step 3) and deploy again.
+- **Site loads but every action says "Something went wrong"**: open Cloud Run logs (App Hosting > interview-twin > Logs). `Your .env is not complete` lists the missing setting.
+- **"Set a user's plan" on For companies fails with a permission error**: the backend's service account may not be allowed to look up users by email. Either add the role Firebase Authentication Admin to `firebase-app-hosting-compute@<project>.iam.gserviceaccount.com` in Google Cloud console > IAM, or store a service account key as two more secrets (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) and reference them in `apphosting.yaml`.
+
+### Hosting limits
+
+- The server sleeps when nobody uses it (`minInstances: 0`), so the first visit after a quiet spell takes a few extra seconds.
+- While it sleeps, the safety check-in sweeper doesn't run, so an overdue check-in alert goes out only once someone next uses the site. Set `minInstances: 1` if check-in emails must be on time (that instance is billed all month).
+- Only one instance runs (`maxInstances: 1`), because an interview's session lives in that server's memory.
 
 ## Copyright
 

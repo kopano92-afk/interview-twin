@@ -32,17 +32,13 @@ const schema = z.object({
   ALLOWED_ORIGIN: z.string().default("http://localhost:5173"),
   MAX_SESSION_MINUTES: z.coerce.number().int().min(2).max(60).default(15),
   ORG_ADMIN_PASSCODE: required("ORG_ADMIN_PASSCODE", "Make up a passcode of at least 8 characters for the For companies page.", 8),
-  FIREBASE_PROJECT_ID: required("FIREBASE_PROJECT_ID", "Firebase console > Project settings > General > Project ID.", 3),
-  FIREBASE_CLIENT_EMAIL: required(
-    "FIREBASE_CLIENT_EMAIL",
-    "Firebase console > Project settings > Service accounts > Generate new private key; copy client_email from the JSON.",
-    6,
-  ),
-  FIREBASE_PRIVATE_KEY: required(
-    "FIREBASE_PRIVATE_KEY",
-    "Copy private_key from the same service account JSON, in double quotes, keeping the \\n parts.",
-    100,
-  ),
+  // On Firebase App Hosting (Cloud Run) these three can be left empty: the server then signs in to
+  // Firebase with the backend's own service account (Application Default Credentials) and reads the
+  // project ID from FIREBASE_CONFIG, which App Hosting sets. Elsewhere, set all three from a
+  // service account key: Firebase console > Project settings > Service accounts > Generate new private key.
+  FIREBASE_PROJECT_ID: z.string().trim().default(""),
+  FIREBASE_CLIENT_EMAIL: z.string().trim().default(""),
+  FIREBASE_PRIVATE_KEY: z.string().default(""),
   GOOGLE_MAPS_API_KEY: z.string().optional(),
   // Gemini TTS prebuilt voice names for turn-based mode (one per panelist).
   TTS_VOICE_THANDI: voiceName("Kore"),
@@ -94,7 +90,40 @@ const schema = z.object({
   ALERT_FROM_EMAIL: z.string().trim().default(""),
 });
 
-const parsed = schema.safeParse(process.env);
+/** The project ID App Hosting and Cloud Run hand to the server, used when FIREBASE_PROJECT_ID is empty. */
+function platformProjectId(): string {
+  try {
+    const cfg = JSON.parse(process.env.FIREBASE_CONFIG ?? "{}") as { projectId?: unknown };
+    if (typeof cfg.projectId === "string" && cfg.projectId.trim()) return cfg.projectId.trim();
+  } catch {
+    // FIREBASE_CONFIG can also be a file path; fall through to the Cloud variables.
+  }
+  return (process.env.GOOGLE_CLOUD_PROJECT ?? process.env.GCLOUD_PROJECT ?? "").trim();
+}
+
+const parsed = schema
+  .superRefine((v, ctx) => {
+    const projectId = v.FIREBASE_PROJECT_ID || platformProjectId();
+    if (!/^[a-z0-9-]{3,63}$/.test(projectId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["FIREBASE_PROJECT_ID"],
+        message: "FIREBASE_PROJECT_ID is missing or looks wrong. Firebase console > Project settings > General > Project ID.",
+      });
+    }
+    // A key needs both halves; half a key is a typo, not a choice.
+    if (Boolean(v.FIREBASE_CLIENT_EMAIL) !== Boolean(v.FIREBASE_PRIVATE_KEY.trim())) {
+      ctx.addIssue({
+        code: "custom",
+        path: [v.FIREBASE_CLIENT_EMAIL ? "FIREBASE_PRIVATE_KEY" : "FIREBASE_CLIENT_EMAIL"],
+        message: "Set both FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY from the same service account JSON, or leave both empty on Firebase App Hosting.",
+      });
+    }
+    if (v.FIREBASE_PRIVATE_KEY.trim() && v.FIREBASE_PRIVATE_KEY.trim().length < 100) {
+      ctx.addIssue({ code: "custom", path: ["FIREBASE_PRIVATE_KEY"], message: "FIREBASE_PRIVATE_KEY looks cut short. Copy private_key from the service account JSON." });
+    }
+  })
+  .safeParse(process.env);
 if (!parsed.success) {
   console.error("\n[interview-twin] Your .env is not complete:");
   for (const issue of parsed.error.issues) {
@@ -107,6 +136,7 @@ if (!parsed.success) {
 export const env = {
   ...parsed.data,
   // Service account keys pasted into .env usually carry literal "\n" sequences.
+  FIREBASE_PROJECT_ID: parsed.data.FIREBASE_PROJECT_ID || platformProjectId(),
   FIREBASE_PRIVATE_KEY: parsed.data.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
   PUBLIC_APP_URL: parsed.data.PUBLIC_APP_URL ?? "",
   PUBLIC_API_URL: parsed.data.PUBLIC_API_URL ?? "",

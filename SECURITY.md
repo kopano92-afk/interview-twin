@@ -52,6 +52,9 @@ Job ads, CVs, web pages and interview answers are untrusted. Someone can write "
 - **No card data** reaches Interview Twin: the browser posts a signed form to PayFast's own page. The passphrase never leaves the server.
 - **Admin plan changes** need the organisation passcode login and are logged with the admin's user id.
 - **Firestore rules** (`firestore.rules`) refuse all browser access; only firebase-admin on the server reads and writes.
+- **Hosting headers** (`server/src/web.ts`): a Content Security Policy that allows scripts only from the site and Google sign-in, network calls only to the site, Firebase Auth and the Gemini Live socket, and no framing of the site; `Cross-Origin-Opener-Policy: same-origin-allow-popups` so the Google sign-in popup works; HSTS. The PayFast form target is allowed only while payments are on.
+- **CORS**: the site's own `https` address and the addresses in `ALLOWED_ORIGIN` only. A look-alike host or plain `http` on a public host is refused.
+- **No keys in the repo for hosting**: `apphosting.yaml` names its secrets; the values live in Cloud Secret Manager. On App Hosting the server reaches Firebase as its own service account, so no private key is stored at all.
 
 ## Privacy
 
@@ -67,7 +70,7 @@ Job ads, CVs, web pages and interview answers are untrusted. Someone can write "
 - Saved stories and generated cover letters use only facts from the CV and answers; years that aren't in them are replaced with a fill-in note.
 - The salary coach shows figures only when the search returned sources; otherwise it says it couldn't find them.
 - Check-in emails go only to an address the user typed, say who set the check-in, and include SAPS 10111 / 112. Without an email service the app offers a WhatsApp message the user sends themselves.
-- Roles in `server/data/roles.json` are the only thing written to disk.
+- Organisation roles are kept in the Firestore `roles` collection (in `server/data/roles.json` only when `DATA_STORE=memory`). Nothing else is written to disk.
 
 ## Backup AI
 
@@ -79,5 +82,5 @@ Job ads, CVs, web pages and interview answers are untrusted. Someone can write "
 
 - The live connection config, including an organisation's must-ask questions, reaches the candidate's browser.
 - Rate limits and sessions are in memory, so they reset when the server restarts and don't work across several servers. Plans and counts are in Firestore and survive restarts.
-- The check-in sweeper runs inside the API server every minute. If the server is down at the alert time, the email goes when it comes back.
+- The check-in sweeper runs inside the API server every minute. If the server is down or asleep (App Hosting with `minInstances: 0`) at the alert time, the email goes when it next wakes.
 - No model is fully immune to prompt injection. The checks above limit what a successful injection can change.
